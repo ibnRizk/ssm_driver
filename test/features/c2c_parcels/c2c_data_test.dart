@@ -77,7 +77,7 @@ void main() {
       expect(offer.dropoff.address, isEmpty);
     });
 
-    test('an offer keeps only coarse areas, whatever was sent', () {
+    test('an offer drops names and phones but keeps address and pin', () {
       final C2cParcel offer = C2cParcelModel.fromJson(<String, dynamic>{
         ...c2cItemJson(status: 'driver_assigned'),
         'pickup': <String, dynamic>{
@@ -93,9 +93,168 @@ void main() {
       expect(offer.pickup.area, 'Talkha');
       expect(offer.pickup.name, isEmpty);
       expect(offer.pickup.phone, isEmpty);
-      expect(offer.pickup.address, isEmpty);
-      expect(offer.pickup.hasCoordinates, isFalse);
+      // Shown before acceptance since the 2026-11-16 decision (audit §3.4).
+      expect(offer.pickup.address, '12 Exact St');
+      expect(offer.pickup.latitude, 31.0409);
       expect(offer.pickupInstructions, isEmpty);
+    });
+
+    group('full offer stops (audit 2026-11 §3.4)', () {
+      Map<String, dynamic> offerJson(Map<String, dynamic> fields) =>
+          <String, dynamic>{
+            'offer_id': 72,
+            'parcel_id': 501,
+            'status': 'dispatching',
+            'pickup_area': <String, dynamic>{
+              'latitude': 30.05,
+              'longitude': 31.24,
+            },
+            'dropoff_area': <String, dynamic>{
+              'latitude': 30.04,
+              'longitude': 31.23,
+            },
+            'destination_area': <String, dynamic>{
+              'id': 10,
+              'name': 'Ramses',
+              'display_name': 'رمسيس',
+            },
+            ...fields,
+          };
+
+      test('reads address, exact pin and details of both stops', () {
+        final C2cParcel offer = C2cParcelModel.fromJson(
+          offerJson(<String, dynamic>{
+            'pickup': <String, dynamic>{
+              'address': '12 Tahrir St, Mansoura',
+              'latitude': 30.0501,
+              'longitude': 31.2402,
+              'details': <String, dynamic>{
+                'building': '12',
+                'floor': 3,
+                'apartment': '5',
+              },
+            },
+            'dropoff': <String, dynamic>{
+              'address': '4 Ramses Sq',
+              'latitude': 30.0411,
+              'longitude': 31.2311,
+              'details': 'Gate B',
+            },
+          }),
+        );
+
+        expect(offer.pickup.address, '12 Tahrir St, Mansoura');
+        expect(offer.pickup.latitude, 30.0501);
+        expect(offer.pickup.longitude, 31.2402);
+        expect(offer.pickup.building, '12');
+        expect(offer.pickup.floor, '3');
+        expect(offer.pickup.apartment, '5');
+        expect(offer.dropoff.address, '4 Ramses Sq');
+        expect(offer.dropoff.latitude, 30.0411);
+        expect(offer.dropoff.addressNote, 'Gate B');
+        // The named area still labels the drop-off.
+        expect(offer.dropoff.area, 'رمسيس');
+      });
+
+      test('never reads a name or phone, even when sent', () {
+        final C2cParcel offer = C2cParcelModel.fromJson(
+          offerJson(<String, dynamic>{
+            'pickup': <String, dynamic>{
+              'name': 'Sender name',
+              'phone': '+201000000001',
+              'address': '12 Tahrir St',
+            },
+            'dropoff': <String, dynamic>{
+              'name': 'Recipient name',
+              'phone': '+201000000002',
+              'address': '4 Ramses Sq',
+            },
+          }),
+        );
+
+        expect(offer.pickup.name, isEmpty);
+        expect(offer.pickup.phone, isEmpty);
+        expect(offer.dropoff.name, isEmpty);
+        expect(offer.dropoff.phone, isEmpty);
+      });
+
+      test('reads details from an address object or flat stop fields', () {
+        final C2cParcel offer = C2cParcelModel.fromJson(
+          offerJson(<String, dynamic>{
+            'pickup': <String, dynamic>{
+              'address': <String, dynamic>{
+                'address': '12 Tahrir St',
+                'building': 'A',
+              },
+            },
+            'dropoff': <String, dynamic>{
+              'address': '4 Ramses Sq',
+              'floor_number': '2',
+              'apartment_number': '9',
+            },
+          }),
+        );
+
+        expect(offer.pickup.address, '12 Tahrir St');
+        expect(offer.pickup.building, 'A');
+        expect(offer.dropoff.floor, '2');
+        expect(offer.dropoff.apartment, '9');
+      });
+
+      test('falls back to the coarse area pins without stop objects', () {
+        final C2cParcel offer = C2cParcelModel.fromJson(offerJson(const {}));
+
+        expect(offer.pickup.address, isEmpty);
+        expect(offer.pickup.latitude, 30.05);
+        expect(offer.dropoff.longitude, 31.23);
+        expect(offer.dropoff.hasAddressDetails, isFalse);
+      });
+
+      test('the details label lists what was sent', () {
+        const C2cStop stop = C2cStop(
+          name: '',
+          phone: '',
+          address: '12 Tahrir St',
+          area: '',
+          latitude: null,
+          longitude: null,
+          building: '12',
+          apartment: '5',
+        );
+
+        expect(stop.detailsLabel, 'c2c_building • c2c_apartment');
+      });
+    });
+
+    group('allowed_actions', () {
+      C2cParcel offerWith(Object? actions) =>
+          C2cParcelModel.fromJson(<String, dynamic>{
+            'offer_id': 72,
+            'parcel_id': 501,
+            'status': 'dispatching',
+            'allowed_actions': ?actions,
+          });
+
+      test('reads accept and reject', () {
+        final C2cParcel offer = offerWith(<String>['accept', 'reject']);
+
+        expect(offer.canAcceptOffer, isTrue);
+        expect(offer.canRejectOffer, isTrue);
+      });
+
+      test('ignores unknown actions such as a deferral', () {
+        final C2cParcel offer = offerWith(<String>['accept', 'later']);
+
+        expect(offer.offerActions, <C2cOfferAction>{C2cOfferAction.accept});
+        expect(offer.canRejectOffer, isFalse);
+      });
+
+      test('defaults to accept and reject when not sent', () {
+        final C2cParcel offer = offerWith(null);
+
+        expect(offer.canAcceptOffer, isTrue);
+        expect(offer.canRejectOffer, isTrue);
+      });
     });
 
     group('coarse area', () {
@@ -125,7 +284,7 @@ void main() {
         expect(offer.pickup.area, 'Talkha');
       });
 
-      test('reads the area inside an address object, not its street', () {
+      test('reads the area and the street out of an address object', () {
         final C2cParcel offer = offerWith(<String, dynamic>{
           'dropoff': <String, dynamic>{
             'address': <String, dynamic>{
@@ -136,7 +295,7 @@ void main() {
         });
 
         expect(offer.dropoff.area, 'Mansoura');
-        expect(offer.dropoff.address, isEmpty);
+        expect(offer.dropoff.address, '12 Exact St');
       });
 
       test('falls back to the item\'s flat pickup_/dropoff_ fields', () {
@@ -184,13 +343,47 @@ void main() {
       expect(parcel.dropoff.area, 'Mansoura');
     });
 
-    test('a driver_assigned item is coarse even outside the offers feed', () {
+    test('a driver_assigned item hides contacts even outside the offers feed', () {
       final C2cParcel parcel = C2cParcelModel.fromJson(
         c2cItemJson(status: 'driver_assigned'),
       );
 
       expect(parcel.dropoff.name, isEmpty);
-      expect(parcel.dropoff.hasCoordinates, isFalse);
+      expect(parcel.dropoff.phone, isEmpty);
+      expect(parcel.dropoff.hasCoordinates, isTrue);
+    });
+
+    group('returning to the sender (audit 2026-11 §3.7)', () {
+      test('is active work heading to the sender, ended by return-complete', () {
+        final C2cParcel parcel = C2cParcelModel.fromJson(
+          c2cItemJson(status: 'returning', nextActions: const <String>[]),
+        );
+
+        expect(parcel.isReturning, isTrue);
+        expect(parcel.isActiveWork, isTrue);
+        expect(parcel.isHeadingToSender, isTrue);
+        expect(parcel.primaryAction, C2cAction.returnComplete);
+      });
+
+      test('reads return-complete from next_actions', () {
+        final C2cParcel parcel = C2cParcelModel.fromJson(
+          c2cItemJson(
+            status: 'returning',
+            nextActions: const <String>['return-complete'],
+          ),
+        );
+
+        expect(parcel.nextActions, <C2cAction>[C2cAction.returnComplete]);
+        expect(parcel.primaryAction, C2cAction.returnComplete);
+      });
+
+      test('return_started reads as returning', () {
+        final C2cParcel parcel = C2cParcelModel.fromJson(
+          c2cItemJson(status: 'return_started'),
+        );
+
+        expect(parcel.isReturning, isTrue);
+      });
     });
 
     test('only an explicit false skips the completion OTP', () {
@@ -291,6 +484,23 @@ void main() {
 
       await source.runAction(7, C2cAction.pickup, idempotencyKey: 'k', otp: '123456');
       expect(consumer.lastBody, isEmpty);
+    });
+
+    test('a return hand-back posts to return-complete with the sender code', () async {
+      final FakeDioConsumer consumer = FakeDioConsumer(<String, dynamic>{});
+
+      await C2cParcelsRemoteDataSource(consumer).runAction(
+        7,
+        C2cAction.returnComplete,
+        idempotencyKey: 'k-ret',
+        otp: '654321',
+      );
+
+      expect(consumer.lastPath, '/delivery-man/c2c-parcels/7/return-complete');
+      expect(consumer.lastBody, <String, dynamic>{'otp': '654321'});
+      expect(consumer.lastHeaders, <String, dynamic>{
+        'Idempotency-Key': 'k-ret',
+      });
     });
 
     test('an action answer is read bare or wrapped, never the info block', () async {

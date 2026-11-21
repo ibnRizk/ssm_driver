@@ -54,7 +54,7 @@ class C2cParcelCard extends StatelessWidget {
     // A job names where the Driver is heading next; an offer only areas.
     final String route = _isOffer
         ? parcel.areaRoute
-        : parcel.isHeadingToPickup
+        : parcel.isHeadingToSender
         ? '${Strings.c2cPickupTitle}: ${parcel.pickup.placeLabel}'
         : '${Strings.c2cDropoffTitle}: ${parcel.dropoff.placeLabel}';
 

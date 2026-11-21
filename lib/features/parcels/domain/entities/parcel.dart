@@ -2,10 +2,16 @@ import 'package:equatable/equatable.dart';
 
 /// Parcel lifecycle (API docs §13). `start-delivery` is optional — a parcel
 /// can be completed straight from the warehouse.
+///
+/// [failedDelivery] is where an admin closing an overdue trip leaves the
+/// parcel (audit 2026-11 §3.7): it stays with the Driver until they bring
+/// it back with `return-to-warehouse`, ending in [returnedToWarehouse].
 enum ParcelStatus {
   arrivedAtWarehouse('ARRIVED_AT_WAREHOUSE'),
   outForDelivery('OUT_FOR_DELIVERY'),
-  delivered('DELIVERED');
+  delivered('DELIVERED'),
+  failedDelivery('FAILED_DELIVERY'),
+  returnedToWarehouse('RETURNED_TO_WAREHOUSE');
 
   final String apiValue;
   const ParcelStatus(this.apiValue);
@@ -77,6 +83,9 @@ class Parcel extends Equatable {
 
   bool get isDelivered => status == ParcelStatus.delivered;
 
+  /// Delivery failed; the Driver still holds it and must return it.
+  bool get awaitingReturn => status == ParcelStatus.failedDelivery;
+
   @override
   List<Object?> get props => [
     id,
@@ -119,8 +128,7 @@ class ParcelsPage extends Equatable {
 
   /// The number of parcels in the round — never below what's loaded, even
   /// if the server's total is stale.
-  int get roundSize =>
-      totalSize > parcels.length ? totalSize : parcels.length;
+  int get roundSize => totalSize > parcels.length ? totalSize : parcels.length;
 
   /// The shipping company when every loaded parcel shares one; null when
   /// they're mixed or none is named.

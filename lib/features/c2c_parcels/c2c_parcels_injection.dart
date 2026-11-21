@@ -35,7 +35,10 @@ Future<void> initC2cParcelsFeatureInjection() async {
     () => C2cActionCubit(sl<C2cParcelsRepository>()),
   );
   sl.registerFactory<C2cOfferAlertCubit>(
-    () => C2cOfferAlertCubit(sl<RingtoneService>()),
+    () => C2cOfferAlertCubit(
+      sl<RingtoneService>(),
+      repository: sl<C2cParcelsRepository>(),
+    ),
   );
   sl.registerFactory<C2cOfferWatchCubit>(
     () => C2cOfferWatchCubit(

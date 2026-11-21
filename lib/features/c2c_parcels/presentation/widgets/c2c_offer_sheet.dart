@@ -18,8 +18,9 @@ import '../cubit/c2c_action_cubit.dart';
 import '../cubit/c2c_action_state.dart';
 import '../cubit/c2c_offer_alert_cubit.dart';
 
-/// How a [C2cOfferSheet] was left. `null` means "Later" — the offer stays
-/// on the board.
+/// How a [C2cOfferSheet] was left. `null` means the offer ended without an
+/// answer — it expired, left the feed, or the server refused the accept.
+/// There is no "later" (audit 2026-11 §3.8).
 sealed class C2cOfferSheetResult {
   const C2cOfferSheetResult();
 }
@@ -57,8 +58,10 @@ Future<C2cOfferSheetResult?> showC2cOfferSheet({
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    // Drag-to-close skips PopScope, so it would let the Driver drop the sheet
-    // mid-accept and miss the job. Tapping outside goes through PopScope.
+    // Answered with the buttons only — dragging, tapping outside or back
+    // would be a "later" the server doesn't have. The sheet closes itself
+    // when the offer expires or leaves the feed.
+    isDismissible: false,
     enableDrag: false,
     backgroundColor: Colors.transparent,
     sheetAnimationStyle: const AnimationStyle(
@@ -82,9 +85,10 @@ Future<C2cOfferSheetResult?> showC2cOfferSheet({
   );
 }
 
-/// A new house-to-house offer: route, parcel and accept. Before acceptance
-/// only coarse areas are known (contract §7); the job screen it opens on
-/// accept shows the exact addresses and contacts.
+/// A new house-to-house offer: both full addresses with their details,
+/// the parcel, and accept / reject. Names and phones stay hidden until
+/// acceptance (audit 2026-11 §3.4); the job screen opened on accept shows
+/// them.
 class C2cOfferSheet extends StatelessWidget {
   final C2cParcel offer;
   final int moreCount;
@@ -117,11 +121,13 @@ class C2cOfferSheet extends StatelessWidget {
     }
   }
 
-  /// Ran out before the Driver answered; it stays off the board too.
-  void _onExpired(BuildContext context, C2cOfferAlertState _) {
+  /// Ran out, or left the feed, before the Driver answered.
+  void _onEnded(BuildContext context, C2cOfferAlertState state) {
     showAppSnackBar(
       context: context,
-      message: Strings.orderOfferExpired,
+      message: state == C2cOfferAlertState.withdrawn
+          ? Strings.orderOfferUnavailable
+          : Strings.orderOfferExpired,
       type: ToastType.info,
     );
     Navigator.of(context).pop();
@@ -130,43 +136,38 @@ class C2cOfferSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppColors c = context.colors;
-    // Built once: toggling `busy` below only rebuilds the PopScope.
-    final Widget content = _FadeSlideIn(
-      child: _OfferContent(offer: offer, moreCount: moreCount),
-    );
 
     return MultiBlocListener(
       listeners: <BlocListener<StateStreamableSource<Object?>, Object?>>[
         BlocListener<C2cActionCubit, C2cActionState>(listener: _onState),
         BlocListener<C2cOfferAlertCubit, C2cOfferAlertState>(
           listenWhen: (_, C2cOfferAlertState s) =>
-              s == C2cOfferAlertState.expired,
-          listener: _onExpired,
+              s == C2cOfferAlertState.expired ||
+              s == C2cOfferAlertState.withdrawn,
+          listener: _onEnded,
         ),
       ],
-      child: BlocSelector<C2cActionCubit, C2cActionState, bool>(
-        selector: (C2cActionState s) =>
-            s is C2cActionInProgress || s is C2cRejectInProgress,
-        // No closing while the accept or reject is out: its answer decides.
-        builder: (_, bool busy) => PopScope(
-          canPop: !busy,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(AppRadius.xxl.r),
-              ),
+      // Back can't drop the offer unanswered; see showC2cOfferSheet.
+      child: PopScope(
+        canPop: false,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AppRadius.xxl.r),
             ),
-            child: SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.screen.w,
-                  AppSpacing.xs.h,
-                  AppSpacing.screen.w,
-                  AppSpacing.md.h,
-                ),
-                child: content,
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.screen.w,
+                AppSpacing.xs.h,
+                AppSpacing.screen.w,
+                AppSpacing.md.h,
+              ),
+              child: _FadeSlideIn(
+                child: _OfferContent(offer: offer, moreCount: moreCount),
               ),
             ),
           ),
@@ -237,17 +238,17 @@ class _OfferContent extends StatelessWidget {
         ],
         SizedBox(height: AppSpacing.lg.h),
         RouteStopsCard(
-          pickup: RouteStopData(
+          pickup: _stopData(
             icon: Icons.home_rounded,
             label: Strings.c2cPickupTitle,
-            title: offer.pickup.areaLabel,
-            subtitle: '',
+            stop: offer.pickup,
+            area: offer.pickup.area,
           ),
-          dropoff: RouteStopData(
+          dropoff: _stopData(
             icon: Icons.location_on_rounded,
             label: Strings.c2cDropoffTitle,
-            title: offer.destinationAreaLabel,
-            subtitle: '',
+            stop: offer.dropoff,
+            area: offer.dropoffArea,
           ),
         ),
         SizedBox(height: AppSpacing.sm.h),
@@ -272,8 +273,7 @@ class _OfferContent extends StatelessWidget {
         if (moreCount > 0) ...<Widget>[
           SizedBox(height: AppSpacing.xs.h),
           TextButton(
-            onPressed: () =>
-                Navigator.of(context).maybePop(const C2cOfferViewAll()),
+            onPressed: () => Navigator.of(context).pop(const C2cOfferViewAll()),
             child: Text(
               Strings.c2cOfferMore(moreCount),
               style: AppTextStyles.label(color: c.primary),
@@ -284,6 +284,22 @@ class _OfferContent extends StatelessWidget {
     );
   }
 }
+
+/// The full address as the title (the area when none was sent), with the
+/// area and the building / floor / apartment details under it. Never a
+/// name or phone — those come after acceptance.
+RouteStopData _stopData({
+  required IconData icon,
+  required String label,
+  required C2cStop stop,
+  required String area,
+}) => RouteStopData(
+  icon: icon,
+  label: label,
+  title: stop.offerTitle(area: area),
+  subtitle: stop.offerSubtitle(area: area),
+  subtitleMaxLines: 3,
+);
 
 class _Header extends StatelessWidget {
   final String reference;
@@ -592,7 +608,9 @@ class _MetricTile extends StatelessWidget {
   }
 }
 
-/// Reject (outlined red) and Accept (solid green) lead; "Later" trails.
+/// Reject (outlined red) and Accept (solid green) — whichever of the two the
+/// offer's `allowed_actions` permits. No "later": an unanswered offer
+/// expires and the sheet closes itself (audit 2026-11 §3.8).
 class _Actions extends StatelessWidget {
   final C2cParcel offer;
 
@@ -609,72 +627,58 @@ class _Actions extends StatelessWidget {
         final bool busy = isAccepting || isRejecting;
         final Color rejectColor = busy ? c.textHint : c.error;
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        return Row(
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: AppOutlinedButton(
-                    text: Strings.orderRejectButton,
-                    onPressed: busy
-                        ? null
-                        : () {
-                            context.read<C2cOfferAlertCubit>().silence();
-                            context.read<C2cActionCubit>().reject(offer);
-                          },
-                    textColor: rejectColor,
-                    borderColor: rejectColor,
-                    buttonRadius: AppRadius.lg.r,
-                    minimumSize: Size.fromHeight(AppSizes.buttonHeight.h),
-                    icon: isRejecting
-                        ? SizedBox(
-                            width: 18.r,
-                            height: 18.r,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.w,
-                              color: rejectColor,
-                            ),
-                          )
-                        : null,
-                  ),
-                ),
-                SizedBox(width: AppSpacing.sm.w),
-                Expanded(
-                  flex: 2,
-                  child: AppButton(
-                    btnText: Strings.c2cActionAccept,
-                    icon: Icons.check_rounded,
-                    color: c.success,
-                    isLoading: isAccepting,
-                    onPressed: busy
-                        ? null
-                        : () {
-                            context.read<C2cOfferAlertCubit>().silence();
-                            context.read<C2cActionCubit>().run(
-                              offer,
-                              C2cAction.accept,
-                            );
-                          },
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: AppSpacing.xs.h),
-            Center(
-              child: TextButton(
-                onPressed: busy ? null : () => Navigator.of(context).maybePop(),
-                child: Text(
-                  Strings.parcelNewAssignedLater,
-                  style: AppTextStyles.label(color: c.textSecondary),
+            if (offer.canRejectOffer)
+              Expanded(
+                child: AppOutlinedButton(
+                  text: Strings.orderRejectButton,
+                  onPressed: busy
+                      ? null
+                      : () {
+                          context.read<C2cOfferAlertCubit>().silence();
+                          context.read<C2cActionCubit>().reject(offer);
+                        },
+                  textColor: rejectColor,
+                  borderColor: rejectColor,
+                  buttonRadius: AppRadius.lg.r,
+                  minimumSize: Size.fromHeight(AppSizes.buttonHeight.h),
+                  icon: isRejecting
+                      ? SizedBox(
+                          width: 18.r,
+                          height: 18.r,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.w,
+                            color: rejectColor,
+                          ),
+                        )
+                      : null,
                 ),
               ),
-            ),
+            if (offer.canRejectOffer && offer.canAcceptOffer)
+              SizedBox(width: AppSpacing.sm.w),
+            if (offer.canAcceptOffer)
+              Expanded(
+                flex: 2,
+                child: AppButton(
+                  btnText: Strings.c2cActionAccept,
+                  icon: Icons.check_rounded,
+                  color: c.success,
+                  isLoading: isAccepting,
+                  onPressed: busy
+                      ? null
+                      : () {
+                          context.read<C2cOfferAlertCubit>().silence();
+                          context.read<C2cActionCubit>().run(
+                            offer,
+                            C2cAction.accept,
+                          );
+                        },
+                ),
+              ),
           ],
         );
       },
     );
   }
 }
-

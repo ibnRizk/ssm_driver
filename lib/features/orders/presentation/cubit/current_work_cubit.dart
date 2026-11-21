@@ -18,12 +18,31 @@ import 'current_work_state.dart';
 ///
 /// An order push in [pushHints] (a cancel, a reassignment) re-reads the
 /// order; screens still load it themselves, so a missed push costs nothing.
+///
+/// While an order is loaded it is also re-read every [watchInterval] (and
+/// on [refreshIfActive], e.g. when the app resumes): an admin closing an
+/// overdue trip notifies the customer and merchant, not the Driver (audit
+/// 2026-11 §3.7), so without a push this is how the app finds out.
 class CurrentWorkCubit extends Cubit<CurrentWorkState> {
   final OrdersRepository _repository;
-  StreamSubscription<PushHint>? _pushSubscription;
 
-  CurrentWorkCubit(this._repository, {Stream<PushHint>? pushHints})
-    : super(const CurrentWorkInitial()) {
+  /// `null` turns the background re-read off.
+  final Duration? watchInterval;
+
+  StreamSubscription<PushHint>? _pushSubscription;
+  Timer? _watch;
+
+  /// Bumped by every change the app makes itself (a confirmed transition, a
+  /// sign-out, a fresh load). A read that started before one is stale: it
+  /// must not undo it — e.g. a background check landing after the Driver's
+  /// own delivery must not report the order as closed by the admin.
+  int _epoch = 0;
+
+  CurrentWorkCubit(
+    this._repository, {
+    Stream<PushHint>? pushHints,
+    this.watchInterval,
+  }) : super(const CurrentWorkInitial()) {
     _pushSubscription = pushHints
         ?.where((PushHint hint) => hint.concerns(PushTarget.order))
         .listen((_) {
@@ -37,24 +56,57 @@ class CurrentWorkCubit extends Cubit<CurrentWorkState> {
   /// arrives (pull-to-refresh). Pass `keepContent: false` when that content
   /// may be stale — a new session, or right after accepting an offer — so a
   /// loading state shows instead of a previous order or "no order".
-  Future<void> loadCurrentWork({bool keepContent = true}) async {
+  ///
+  /// A refresh that keeps content and finds the shown order gone reports it
+  /// as [CurrentWorkEmpty.closedRemotely]. `keepContent: false` callers made
+  /// the change themselves (accepted, released), so theirs is a plain empty.
+  Future<void> loadCurrentWork({bool keepContent = true}) =>
+      _load(keepContent: keepContent, quiet: false);
+
+  /// Re-reads the order only while one is on screen; a failed read keeps it
+  /// there. For background checks: app resume, and the [watchInterval].
+  Future<void> refreshIfActive() async {
+    if (state is! CurrentWorkLoaded) return;
+    await _load(keepContent: true, quiet: true);
+  }
+
+  Future<void> _load({required bool keepContent, required bool quiet}) async {
+    final CurrentWorkState before = state;
+    final int? shownOrderId = keepContent && before is CurrentWorkLoaded
+        ? before.work.orderId
+        : null;
+    final int epoch = keepContent ? _epoch : ++_epoch;
     if (!keepContent ||
-        (state is! CurrentWorkLoaded && state is! CurrentWorkEmpty)) {
+        (before is! CurrentWorkLoaded && before is! CurrentWorkEmpty)) {
       emit(const CurrentWorkLoading());
     }
     final result = await _repository.getCurrentWork();
-    if (isClosed) return;
+    if (isClosed || epoch != _epoch) return;
     result.fold(
-      (Failure f) =>
-          emit(CurrentWorkError(f.message ?? Strings.somethingWentWrong)),
-      (CurrentWork? work) => emit(
-        work == null ? const CurrentWorkEmpty() : CurrentWorkLoaded(work),
-      ),
+      (Failure f) {
+        // A background check that failed proves nothing about the order.
+        if (quiet && state is CurrentWorkLoaded) return;
+        emit(CurrentWorkError(f.message ?? Strings.somethingWentWrong));
+      },
+      (CurrentWork? work) {
+        if (work != null) {
+          emit(CurrentWorkLoaded(work));
+          return;
+        }
+        // Only the order still on screen can have been closed remotely.
+        final CurrentWorkState now = state;
+        final bool stillShown =
+            now is CurrentWorkLoaded && now.work.orderId == shownOrderId;
+        emit(CurrentWorkEmpty(closedOrderId: stillShown ? shownOrderId : null));
+      },
     );
   }
 
   /// Drops the signed-out Driver's order from memory (logout / 401).
-  void reset() => emit(const CurrentWorkInitial());
+  void reset() {
+    _epoch++;
+    emit(const CurrentWorkInitial());
+  }
 
   /// Applies a lifecycle command's server answer without another round
   /// trip. A delivered order leaves the Driver with no active work; anything
@@ -62,10 +114,12 @@ class CurrentWorkCubit extends Cubit<CurrentWorkState> {
   Future<void> applyTransition(WorkTransition transition) async {
     final CurrentWorkState current = state;
     if (transition.status == WorkStatus.delivered) {
+      _epoch++;
       emit(const CurrentWorkEmpty());
     } else if (transition.status != null &&
         current is CurrentWorkLoaded &&
         current.work.orderId == transition.orderId) {
+      _epoch++;
       emit(
         CurrentWorkLoaded(
           current.work.withStatus(transition.status, transition.statusVersion),
@@ -76,8 +130,28 @@ class CurrentWorkCubit extends Cubit<CurrentWorkState> {
     }
   }
 
+  /// Watches exactly while an order is loaded.
+  @override
+  void onChange(Change<CurrentWorkState> change) {
+    super.onChange(change);
+    final Duration? interval = watchInterval;
+    if (interval == null) return;
+    if (change.nextState is CurrentWorkLoaded) {
+      _watch ??= Timer.periodic(interval, (_) => refreshIfActive());
+    } else if (change.nextState is! CurrentWorkLoading) {
+      // Loading is a refresh in between; anything else ends the trip view.
+      _stopWatching();
+    }
+  }
+
+  void _stopWatching() {
+    _watch?.cancel();
+    _watch = null;
+  }
+
   @override
   Future<void> close() {
+    _stopWatching();
     _pushSubscription?.cancel();
     return super.close();
   }

@@ -1,5 +1,6 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ssm_driver/core/error/api_error_codes.dart';
 import 'package:ssm_driver/core/error/failures.dart';
 import 'package:ssm_driver/core/services/location/device_location.dart';
 import 'package:ssm_driver/core/services/location/location_failure.dart';
@@ -143,6 +144,83 @@ void main() {
     await cubit.completeWithOtp(prepaid, '123456');
 
     expect(repository.lastCodCollected, isFalse);
+  });
+
+  group('a wrong customer code (audit 2026-11 §5.2)', () {
+    test('otp-incorrect shows the localized message, without a refresh', () async {
+      failNextWith(
+        const ServerFailure(
+          message: 'The OTP is incorrect.',
+          statusCode: 422,
+          code: ApiErrorCode.otpIncorrect,
+        ),
+      );
+
+      await cubit.completeWithOtp(sampleWork, '123456');
+
+      expect(
+        cubit.state,
+        const LifecycleFailure(
+          LifecycleAction.complete,
+          'order_otp_incorrect',
+          shouldRefreshWork: false,
+        ),
+      );
+    });
+
+    test('a bare 422 validation answer reads as a wrong code too', () async {
+      failNextWith(
+        const ServerFailure(message: 'The otp is invalid.', statusCode: 422),
+      );
+
+      await cubit.completeWithOtp(sampleWork, '123456');
+
+      expect((cubit.state as LifecycleFailure).message, 'order_otp_incorrect');
+    });
+
+    test('a coded 422 that is not about the code keeps its meaning', () async {
+      failNextWith(
+        const ServerFailure(
+          message: 'Order was cancelled.',
+          statusCode: 422,
+          code: ApiErrorCode.orderTransitionInvalid,
+        ),
+      );
+
+      await cubit.completeWithOtp(sampleWork, '123456');
+
+      expect(
+        cubit.state,
+        const LifecycleFailure(
+          LifecycleAction.complete,
+          'Order was cancelled.',
+          shouldRefreshWork: true,
+        ),
+      );
+    });
+
+    test('the re-typed code is sent with a new key', () async {
+      failNextWith(
+        const ServerFailure(statusCode: 422, code: ApiErrorCode.otpIncorrect),
+      );
+      await cubit.completeWithOtp(sampleWork, '111111');
+      succeedNext();
+
+      await cubit.completeWithOtp(sampleWork, '222222');
+
+      expect(repository.usedKeys, <String>['key-1', 'key-2']);
+      expect(repository.lastOtp, '222222');
+    });
+
+    test('a location proof 422 is not reported as a wrong code', () async {
+      failNextWith(
+        const ServerFailure(message: 'Too far away.', statusCode: 422),
+      );
+
+      await cubit.completeWithLocation(sampleWork);
+
+      expect((cubit.state as LifecycleFailure).message, 'Too far away.');
+    });
   });
 
   test('an incomplete OTP is rejected without calling the API', () async {

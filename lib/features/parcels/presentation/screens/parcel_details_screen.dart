@@ -10,6 +10,7 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/values/launch_url_method.dart';
 import '../../../../core/utils/values/strings.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_outlined_button.dart';
 import '../../../../core/widgets/app_snack_bar.dart'
     show ToastType, showAppSnackBar;
 import '../../../../core/widgets/cod_cash_banner.dart';
@@ -67,8 +68,9 @@ class ParcelDetailsScreen extends StatelessWidget {
     return MultiBlocProvider(
       providers: <BlocProvider<StateStreamableSource<Object?>>>[
         BlocProvider<ParcelDetailsCubit>(
-          create: (_) => ServiceLocator.instance<ParcelDetailsCubit>()
-            ..loadParcel(id, initial: initial),
+          create: (_) =>
+              ServiceLocator.instance<ParcelDetailsCubit>()
+                ..loadParcel(id, initial: initial),
         ),
         BlocProvider<ParcelActionCubit>(
           create: (_) => ServiceLocator.instance<ParcelActionCubit>(),
@@ -77,10 +79,15 @@ class ParcelDetailsScreen extends StatelessWidget {
       child: BlocListener<ParcelActionCubit, ParcelActionState>(
         listener: (BuildContext context, ParcelActionState state) {
           switch (state) {
-            case ParcelActionSuccess(:final Parcel parcel):
+            case ParcelActionSuccess(
+              :final ParcelAction action,
+              :final Parcel parcel,
+            ):
               showAppSnackBar(
                 context: context,
-                message: Strings.parcelDeliveryStarted,
+                message: action == ParcelAction.returnToWarehouse
+                    ? Strings.parcelReturnedToWarehouse
+                    : Strings.parcelDeliveryStarted,
                 type: ToastType.success,
               );
               context.read<ParcelDetailsCubit>().applyParcel(parcel);
@@ -250,6 +257,20 @@ class _NextStepButton extends StatelessWidget {
         btnText: Strings.parcelActionComplete,
         onPressed: () => _openProof(context),
       ),
+      // Closed as undeliverable (e.g. an overdue trip an admin closed): the
+      // parcel goes back to the warehouse instead.
+      ParcelStatus.failedDelivery => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          TintedNote(
+            text: Strings.parcelReturnNote,
+            backgroundColor: context.colors.warningLight,
+            textColor: context.colors.warning,
+          ),
+          SizedBox(height: AppSpacing.md.h),
+          _FailedDeliveryActions(parcel: parcel),
+        ],
+      ),
       // Delivered, or a status this app doesn't know: nothing to do here.
       _ => AppButton(btnText: parcel.statusLabel, onPressed: null),
     };
@@ -261,6 +282,64 @@ class _NextStepButton extends StatelessWidget {
       AppRoutes.parcelProofName,
       extra: parcel,
     );
-    if (delivered != null && !cubit.isClosed) cubit.applyParcel(delivered);
+    if (cubit.isClosed) return;
+    if (delivered != null) {
+      cubit.applyParcel(delivered);
+    } else {
+      // Left without completing — the parcel may have moved meanwhile (an
+      // admin closed the trip), so don't offer the stale step again.
+      cubit.loadParcel(parcel.id, initial: parcel);
+    }
+  }
+}
+
+/// After a failed delivery: return the parcel to the warehouse (primary), or
+/// try delivering it again (secondary, `start-delivery` → out for delivery).
+class _FailedDeliveryActions extends StatelessWidget {
+  final Parcel parcel;
+
+  const _FailedDeliveryActions({required this.parcel});
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors c = context.colors;
+
+    return BlocSelector<ParcelActionCubit, ParcelActionState, ParcelAction?>(
+      selector: (ParcelActionState s) =>
+          s is ParcelActionInProgress ? s.action : null,
+      builder: (BuildContext context, ParcelAction? inFlight) {
+        final bool busy = inFlight != null;
+        final ParcelActionCubit cubit = context.read<ParcelActionCubit>();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            AppButton(
+              btnText: Strings.parcelActionReturnToWarehouse,
+              isLoading: inFlight == ParcelAction.returnToWarehouse,
+              onPressed: busy ? null : () => cubit.returnToWarehouse(parcel),
+            ),
+            SizedBox(height: AppSpacing.sm.h),
+            AppOutlinedButton(
+              text: Strings.parcelActionRetryDelivery,
+              onPressed: busy ? null : () => cubit.startDelivery(parcel),
+              textColor: busy ? c.textHint : c.secondary,
+              borderColor: busy ? c.textHint : c.secondary,
+              buttonRadius: AppRadius.lg.r,
+              minimumSize: Size.fromHeight(AppSizes.buttonHeight.h),
+              icon: inFlight == ParcelAction.startDelivery
+                  ? SizedBox(
+                      width: 18.r,
+                      height: 18.r,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.w,
+                        color: c.textHint,
+                      ),
+                    )
+                  : null,
+            ),
+          ],
+        );
+      },
+    );
   }
 }

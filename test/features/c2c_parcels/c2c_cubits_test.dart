@@ -102,6 +102,28 @@ void main() {
       expect(repository.actions.single.otp, '123456');
     });
 
+    test('a return hand-back sends the sender OTP to return-complete', () async {
+      await cubit.run(
+        c2cJob(status: 'returning', nextActions: const <String>[]),
+        C2cAction.returnComplete,
+        otp: '654321',
+      );
+
+      expect(repository.actions.single.action, C2cAction.returnComplete);
+      expect(repository.actions.single.otp, '654321');
+    });
+
+    test('a return hand-back without the required OTP sends nothing', () async {
+      await cubit.run(
+        c2cJob(status: 'returning', nextActions: const <String>[]),
+        C2cAction.returnComplete,
+        otp: '12',
+      );
+
+      expect(repository.actions, isEmpty);
+      expect(cubit.state, isA<C2cActionFailure>());
+    });
+
     test('completion without an OTP requirement sends none', () async {
       await cubit.run(c2cJob(requiresOtp: false), C2cAction.complete, otp: '999999');
 

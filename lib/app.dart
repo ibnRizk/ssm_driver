@@ -18,6 +18,7 @@ import 'features/auth/presentation/cubit/session_state.dart';
 import 'features/orders/presentation/cubit/current_work_cubit.dart';
 import 'features/orders/presentation/cubit/offer_polling_cubit.dart';
 import 'features/orders/presentation/widgets/incoming_order_presenter.dart';
+import 'features/orders/presentation/widgets/work_closed_presenter.dart';
 import 'features/home/presentation/cubit/availability_cubit.dart';
 import 'injection_container.dart';
 
@@ -54,9 +55,7 @@ class _AppState extends State<App> {
     super.initState();
     // A 401 on any token-bearing request (token replaced by a newer login or
     // revoked) lands here: clear the session and return to login.
-    _unauthorizedSub = eventBus.unauthorizedStream.listen((
-      _,
-    ) async {
+    _unauthorizedSub = eventBus.unauthorizedStream.listen((_) async {
       _clearDriverData();
       await secureStorage.clearAll();
       // After clearAll, so a token minted on deletion isn't re-registered.
@@ -140,7 +139,11 @@ class _AppState extends State<App> {
                         );
                         return IncomingOrderPresenter(
                           navigatorKey: AppRoutes.rootNavigatorKey,
-                          child: child ?? const SizedBox.shrink(),
+                          child: WorkClosedPresenter(
+                            router: AppRoutes.router,
+                            navigatorKey: AppRoutes.rootNavigatorKey,
+                            child: child ?? const SizedBox.shrink(),
+                          ),
                         );
                       },
                     );

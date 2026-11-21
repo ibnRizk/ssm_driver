@@ -13,6 +13,11 @@ import '../../helpers/fake_location_service.dart';
 import '../../helpers/key_localizations.dart';
 import 'parcels_test_fakes.dart';
 
+String Function() _sequentialKeys() {
+  int next = 0;
+  return () => 'key-${++next}';
+}
+
 void main() {
   useKeyLocalizations();
 
@@ -40,6 +45,175 @@ void main() {
 
     await cubit.startDelivery(sampleParcel);
     await expectation;
+  });
+
+  group('return to warehouse', () {
+    late ParcelActionCubit keyed;
+
+    setUp(
+      () => keyed = ParcelActionCubit(
+        repository,
+        location,
+        newIdempotencyKey: _sequentialKeys(),
+      ),
+    );
+
+    tearDown(() => keyed.close());
+
+    test('sends a fresh Idempotency-Key and the notes', () async {
+      await keyed.returnToWarehouse(sampleParcel, notes: 'No answer');
+
+      expect(repository.returnKeys, <String>['key-1']);
+      expect(repository.lastReturnNotes, 'No answer');
+    });
+
+    test('a retry after a network failure reuses the key', () async {
+      repository.parcelResult = const Left<Failure, Parcel>(
+        NetworkFailure(message: 'offline'),
+      );
+      await keyed.returnToWarehouse(sampleParcel);
+      repository.parcelResult = const Right<Failure, Parcel>(sampleParcel);
+
+      await keyed.returnToWarehouse(sampleParcel);
+
+      expect(repository.returnKeys, <String>['key-1', 'key-1']);
+    });
+
+    test('a definitive answer drops the key for the next return', () async {
+      repository.parcelResult = const Left<Failure, Parcel>(
+        ServerFailure(message: 'Not failed.', statusCode: 422),
+      );
+      await keyed.returnToWarehouse(sampleParcel);
+      repository.parcelResult = const Right<Failure, Parcel>(sampleParcel);
+
+      await keyed.returnToWarehouse(sampleParcel);
+
+      expect(repository.returnKeys, <String>['key-1', 'key-2']);
+    });
+
+    test('start delivery and complete each carry their own key', () async {
+      await keyed.startDelivery(sampleParcel);
+      await keyed.completeWithOtp(
+        sampleParcel,
+        '123456',
+        cashCollected: true,
+      );
+
+      expect(repository.startKeys, <String>['key-1']);
+      expect(repository.completeKeys, <String>['key-2']);
+    });
+
+    test('a start-delivery retry after a network failure replays the key', () async {
+      repository.parcelResult = const Left<Failure, Parcel>(
+        NetworkFailure(message: 'offline'),
+      );
+      await keyed.startDelivery(sampleParcel);
+      repository.parcelResult = const Right<Failure, Parcel>(startedParcel);
+
+      await keyed.startDelivery(sampleParcel);
+
+      expect(repository.startKeys, <String>['key-1', 'key-1']);
+    });
+
+    test('a corrected OTP is a new command with a new key', () async {
+      repository.parcelResult = const Left<Failure, Parcel>(
+        NetworkFailure(message: 'offline'),
+      );
+      await keyed.completeWithOtp(sampleParcel, '111111', cashCollected: true);
+      await keyed.completeWithOtp(sampleParcel, '222222', cashCollected: true);
+
+      expect(repository.completeKeys, <String>['key-1', 'key-2']);
+    });
+
+    test('a location retry resends the same fix under the same key', () async {
+      repository.parcelResult = const Left<Failure, Parcel>(
+        NetworkFailure(message: 'offline'),
+      );
+      await keyed.completeWithLocation(sampleParcel, cashCollected: true);
+      repository.parcelResult = const Right<Failure, Parcel>(sampleParcel);
+
+      await keyed.completeWithLocation(sampleParcel, cashCollected: true);
+
+      expect(repository.completeKeys, <String>['key-1', 'key-1']);
+      // The retry is a replay: no second fix, so the body can't differ.
+      expect(location.calls, 1);
+    });
+  });
+
+  group('retry delivery after a failed delivery', () {
+    const ParcelModel failed = ParcelModel(
+      id: 2,
+      trackingNumber: 'FX-COD-1',
+      status: ParcelStatus.failedDelivery,
+      recipientName: 'Sara Customer',
+      recipientPhone: '+966574577391',
+      deliveryAddress: 'Al Malaz, Riyadh',
+      latitude: 24.7,
+      longitude: 46.7,
+      shippingCompanyName: 'Fixture Shipping Co',
+      customerNotes: null,
+      isCashOnDelivery: true,
+      codAmount: '75.50',
+    );
+
+    test('sends start-delivery and lands out for delivery', () async {
+      repository.parcelResult = const Right<Failure, Parcel>(startedParcel);
+
+      await cubit.startDelivery(failed);
+
+      expect(repository.startCalls, 1);
+      expect(
+        cubit.state,
+        const ParcelActionSuccess(ParcelAction.startDelivery, startedParcel),
+      );
+      expect(
+        (cubit.state as ParcelActionSuccess).parcel.isOutForDelivery,
+        isTrue,
+      );
+    });
+  });
+
+  test('return to warehouse shows progress, then the returned parcel', () async {
+    const ParcelModel failed = ParcelModel(
+      id: 2,
+      trackingNumber: 'FX-COD-1',
+      status: ParcelStatus.failedDelivery,
+      recipientName: 'Sara Customer',
+      recipientPhone: '+966574577391',
+      deliveryAddress: 'Al Malaz, Riyadh',
+      latitude: 24.7,
+      longitude: 46.7,
+      shippingCompanyName: 'Fixture Shipping Co',
+      customerNotes: null,
+      isCashOnDelivery: true,
+      codAmount: '75.50',
+    );
+    const ParcelModel returned = ParcelModel(
+      id: 2,
+      trackingNumber: 'FX-COD-1',
+      status: ParcelStatus.returnedToWarehouse,
+      recipientName: 'Sara Customer',
+      recipientPhone: '+966574577391',
+      deliveryAddress: 'Al Malaz, Riyadh',
+      latitude: 24.7,
+      longitude: 46.7,
+      shippingCompanyName: 'Fixture Shipping Co',
+      customerNotes: null,
+      isCashOnDelivery: true,
+      codAmount: '75.50',
+    );
+    repository.parcelResult = const Right<Failure, Parcel>(returned);
+    final expectation = expectLater(
+      cubit.stream,
+      emitsInOrder(<ParcelActionState>[
+        const ParcelActionInProgress(ParcelAction.returnToWarehouse),
+        const ParcelActionSuccess(ParcelAction.returnToWarehouse, returned),
+      ]),
+    );
+
+    await cubit.returnToWarehouse(failed);
+    await expectation;
+    expect(repository.returnCalls, 1);
   });
 
   test('a server rejection asks for a refresh', () async {

@@ -4,13 +4,12 @@ import 'package:dio/dio.dart';
 
 import '../../config/env/app_env.dart';
 import '../../injection_container.dart';
-import '../base_classes/api_error.dart';
 import '../error/exceptions.dart';
 import '../utils/extension.dart';
 import '../utils/log_utils.dart';
 import '../utils/values/strings.dart';
+import 'dio_error_mapper.dart';
 import 'log_redactor.dart';
-import 'status_code.dart';
 
 /// Thin, typed wrapper over Dio. Data sources depend on this abstraction, not
 /// on Dio itself, which keeps them unit-testable with a fake consumer.
@@ -206,68 +205,10 @@ class DioConsumerImpl implements DioConsumer {
     } on SocketException {
       throw InternetConnectionException(message: Strings.noInternetConnection);
     } on DioException catch (error) {
-      _throwMappedError(error);
+      throw mapDioError(error);
     } catch (error) {
       throw ServerException(message: error.toString());
     }
-  }
-
-  /// Returns [Never] so the analyzer proves every branch throws. A `void`
-  /// version silently lets the caller's Future resolve with `null` whenever a
-  /// branch is missed.
-  Never _throwMappedError(DioException error) {
-    final int? status = error.response?.statusCode;
-    final dynamic data = error.response?.data;
-
-    // 403 is not an auth failure in this API — it carries validation errors
-    // (register/login) and the approval gate, so it must not end the session.
-    if (status == StatusCode.unauthorized) {
-      throw UnauthorizedException(message: _messageOf(data));
-    }
-
-    if (status == StatusCode.unProcessableContent &&
-        data is Map<String, dynamic> &&
-        data['errors'] == null) {
-      throw ServerException(message: APIError.fromJson(data).getFirstError());
-    }
-
-    switch (error.type) {
-      case DioExceptionType.connectionError:
-      case DioExceptionType.connectionTimeout:
-      case DioExceptionType.sendTimeout:
-      case DioExceptionType.receiveTimeout:
-        throw InternetConnectionException(
-          message: Strings.noInternetConnection,
-        );
-      case DioExceptionType.cancel:
-        throw ServerException(message: Strings.requestCancelled);
-      default:
-        throw ServerException(message: _messageOf(data));
-    }
-  }
-
-  /// Indexing `data['message']` directly throws whenever the server answers
-  /// with an HTML error page or a bare string, masking the real failure.
-  ///
-  /// Backend envelope: `{"errors": [{"code": "...", "message": "..."}]}`.
-  String _messageOf(dynamic data) {
-    if (data is Map) {
-      final dynamic errors = data['errors'];
-      if (errors is List && errors.isNotEmpty) {
-        final dynamic first = errors.first;
-        if (first is Map && first['message'] != null) {
-          return first['message'].toString();
-        }
-        // The approval gate answers with a code only, no message.
-        if (first is Map && first['code'] == 'driver-not-approved') {
-          return Strings.errorDriverNotApproved;
-        }
-        return Strings.somethingWentWrong;
-      }
-      if (data['message'] != null) return data['message'].toString();
-    }
-    if (data == null) return Strings.somethingWentWrong;
-    return data.toString();
   }
 
   String _redact(String text) => LogRedactor.redact(text);

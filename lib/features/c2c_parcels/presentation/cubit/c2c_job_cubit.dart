@@ -69,7 +69,9 @@ class C2cJobCubit extends Cubit<C2cJobState> {
   void applyParcel(C2cParcel parcel) {
     _parcelId = parcel.id;
     emit(
-      parcel.isTerminal || parcel.status == C2cStatus.delivered
+      parcel.isTerminal ||
+              parcel.status == C2cStatus.delivered ||
+              parcel.status == C2cStatus.returned
           ? C2cJobEnded(parcel)
           : C2cJobLoaded(parcel),
     );

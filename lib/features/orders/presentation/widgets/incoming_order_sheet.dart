@@ -72,6 +72,14 @@ class IncomingOrderSheet extends StatelessWidget {
         router.pushNamed(AppRoutes.orderTripName);
       case IncomingOrderRejected():
         _dismiss(context);
+      // Re-read the Driver's state too: nothing of this order may linger.
+      case IncomingOrderCancelled():
+        context.read<CurrentWorkCubit>().loadCurrentWork();
+        _dismissWith(
+          context,
+          Strings.orderCancelledByCustomer,
+          ToastType.warning,
+        );
       case IncomingOrderExpired():
         _dismissWith(context, Strings.orderOfferExpired, ToastType.info);
       case IncomingOrderUnavailable():

@@ -22,11 +22,18 @@ class ServerException extends AppException {
   @override
   final String? message;
 
-  const ServerException({this.message});
+  /// See [ServerFailure.statusCode] and [ServerFailure.code].
+  final int? statusCode;
+  final String? code;
+
+  const ServerException({this.message, this.statusCode, this.code});
+
+  @override
+  List<Object?> get props => [message, statusCode, code];
 
   @override
   Failure toFailure() {
-    return ServerFailure(message: message);
+    return ServerFailure(message: message, statusCode: statusCode, code: code);
   }
 }
 

@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ssm_driver/core/error/exceptions.dart';
 import 'package:ssm_driver/features/orders/data/datasources/orders_remote_data_source.dart';
 import 'package:ssm_driver/features/orders/data/models/active_offer_model.dart';
+import 'package:ssm_driver/features/orders/domain/entities/current_work.dart';
+import 'package:ssm_driver/features/orders/domain/entities/work_transition.dart';
 
 import '../../helpers/fake_location_service.dart' show sampleLocation;
 import 'orders_test_fakes.dart';
@@ -189,6 +191,28 @@ void main() {
 
       expect(consumer.lastPath, '/delivery-man/orders/100001/out-for-delivery');
       expect(consumer.lastBody, isEmpty);
+    });
+
+    test('out-for-delivery never keeps a delivery_otp (audit §5.2)', () async {
+      // The code comes from the customer only; an older server that still
+      // sent it must not have it held or shown by the Driver app.
+      consumer.response = <String, dynamic>{
+        'order_id': 100001,
+        'ssm_status': 'out_for_delivery',
+        'ssm_status_version': 8,
+        'delivery_otp': '654321',
+      };
+
+      final WorkTransition transition = await source.startDelivery(
+        orderId: 100001,
+        idempotencyKey: 'key-o',
+      );
+
+      expect(transition.orderId, 100001);
+      expect(transition.status, WorkStatus.outForDelivery);
+      expect(transition.statusVersion, 8);
+      // Nothing of the code survives into what the app holds.
+      expect(transition.props, isNot(contains('654321')));
     });
 
     test('complete sends the OTP proof and cash collection', () async {

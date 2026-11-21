@@ -31,6 +31,8 @@ Future<void> initOrdersFeatureInjection() async {
     () => CurrentWorkCubit(
       sl<OrdersRepository>(),
       pushHints: pushService.hints,
+      // Catches an admin closing the trip, which sends the Driver no push.
+      watchInterval: const Duration(seconds: 60),
     ),
   );
   sl.registerFactory<OfferPollingCubit>(

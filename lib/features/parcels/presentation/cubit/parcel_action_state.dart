@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../domain/entities/parcel.dart';
 
-enum ParcelAction { startDelivery, complete }
+enum ParcelAction { startDelivery, complete, returnToWarehouse }
 
 sealed class ParcelActionState extends Equatable {
   const ParcelActionState();

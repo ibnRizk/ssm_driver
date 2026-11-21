@@ -86,12 +86,15 @@ void main() {
     expect(source.getParcelDetails(2), throwsA(isA<ServerException>()));
   });
 
-  test('start delivery posts to the parcel', () async {
+  test('start delivery posts to the parcel with the Idempotency-Key', () async {
     final consumer = FakeDioConsumer(single());
 
-    await ParcelsRemoteDataSource(consumer).startDelivery(2);
+    await ParcelsRemoteDataSource(
+      consumer,
+    ).startDelivery(2, idempotencyKey: 'key-s');
 
     expect(consumer.lastPath, '/delivery-man/parcels/2/start-delivery');
+    expect(consumer.lastHeaders, <String, dynamic>{'Idempotency-Key': 'key-s'});
   });
 
   group('complete', () {
@@ -108,9 +111,11 @@ void main() {
         2,
         proof: const ParcelOtpProof('123456'),
         codCollected: false,
+        idempotencyKey: 'key-c',
       );
 
       expect(consumer.lastPath, '/delivery-man/parcels/2/complete');
+      expect(consumer.lastHeaders, <String, dynamic>{'Idempotency-Key': 'key-c'});
       expect(consumer.lastBody, <String, dynamic>{
         'proof_type': 'OTP',
         'otp': '123456',
@@ -122,6 +127,7 @@ void main() {
         2,
         proof: ParcelLocationProof(sampleLocation),
         codCollected: false,
+        idempotencyKey: 'key-c',
       );
 
       expect(consumer.lastBody, <String, dynamic>{
@@ -136,6 +142,7 @@ void main() {
         2,
         proof: const ParcelOtpProof('123456'),
         codCollected: true,
+        idempotencyKey: 'key-c',
       );
 
       expect(consumer.lastBody?['cod_collected'], isTrue);

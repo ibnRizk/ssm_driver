@@ -234,17 +234,89 @@ void main() {
       expect(await result, isNull);
     });
 
-    testWidgets('"Later" closes the sheet without answering', (
+    testWidgets('offers accept and reject only — no "Later" (audit §3.8)', (
       WidgetTester tester,
     ) async {
       await openSheet(tester, _offer(7));
 
-      await tester.tap(find.text(_laterLabel));
+      expect(find.text(_acceptLabel), findsOneWidget);
+      expect(find.text(_rejectLabel), findsOneWidget);
+      expect(find.text(_laterLabel), findsNothing);
+    });
+
+    testWidgets('back does not drop the offer unanswered', (
+      WidgetTester tester,
+    ) async {
+      await openSheet(tester, _offer(7));
+
+      await tester.binding.handlePopRoute();
       await finishSheetAnimation(tester);
 
-      expect(find.text(_sheetTitle), findsNothing);
-      expect(repository.actions, isEmpty);
-      expect(await result, isNull);
+      expect(find.text(_sheetTitle), findsOneWidget);
+      expect(ringtone.isRinging, isTrue);
+    });
+
+    testWidgets('tapping outside does not drop the offer unanswered', (
+      WidgetTester tester,
+    ) async {
+      await openSheet(tester, _offer(7));
+
+      await tester.tapAt(const Offset(10, 10));
+      await finishSheetAnimation(tester);
+
+      expect(find.text(_sheetTitle), findsOneWidget);
+    });
+
+    testWidgets('shows only the actions allowed_actions permits', (
+      WidgetTester tester,
+    ) async {
+      final C2cParcel offer = C2cParcelModel.fromJson(<String, dynamic>{
+        'offer_id': 72,
+        'parcel_id': 501,
+        'status': 'dispatching',
+        'allowed_actions': <String>['accept'],
+      });
+
+      await openSheet(tester, offer);
+
+      expect(find.text(_acceptLabel), findsOneWidget);
+      expect(find.text(_rejectLabel), findsNothing);
+    });
+
+    testWidgets('shows full addresses and details, never names or phones', (
+      WidgetTester tester,
+    ) async {
+      final C2cParcel offer = C2cParcelModel.fromJson(<String, dynamic>{
+        'offer_id': 72,
+        'parcel_id': 501,
+        'status': 'dispatching',
+        'pickup': <String, dynamic>{
+          'name': 'Sender name',
+          'phone': '+201000000001',
+          'address': '12 Tahrir St',
+          'details': <String, dynamic>{'floor': '3'},
+        },
+        'dropoff': <String, dynamic>{
+          'name': 'Recipient name',
+          'phone': '+201000000002',
+          'address': '4 Ramses Sq',
+        },
+        'destination_area': <String, dynamic>{
+          'id': 10,
+          'name': 'Ramses',
+          'display_name': 'رمسيس',
+        },
+      });
+
+      await openSheet(tester, offer);
+
+      expect(find.text('12 Tahrir St'), findsOneWidget);
+      expect(find.text('c2c_floor'), findsOneWidget);
+      expect(find.text('4 Ramses Sq'), findsOneWidget);
+      expect(find.text('رمسيس'), findsOneWidget);
+      expect(find.textContaining('Sender name'), findsNothing);
+      expect(find.textContaining('Recipient name'), findsNothing);
+      expect(find.textContaining('+2010'), findsNothing);
     });
 
     testWidgets('the sheet rings while the offer waits', (
@@ -267,12 +339,47 @@ void main() {
     });
 
     testWidgets('closing the sheet silences it', (WidgetTester tester) async {
-      await openSheet(tester, _offer(7));
+      await openSheet(tester, _offer(7), moreCount: 1);
 
-      await tester.tap(find.text(_laterLabel));
+      await tester.tap(find.text('c2c_offer_more'));
       await finishSheetAnimation(tester);
 
       expect(ringtone.isRinging, isFalse);
+    });
+
+    testWidgets('the sheet closes itself when the offer leaves the feed', (
+      WidgetTester tester,
+    ) async {
+      // The offer has no expiry; only the liveness check can end it.
+      ServiceLocator.instance
+        ..unregister<C2cOfferAlertCubit>()
+        ..registerFactory<C2cOfferAlertCubit>(
+          () => C2cOfferAlertCubit(
+            ringtone,
+            repository: repository,
+            livenessInterval: const Duration(seconds: 5),
+          ),
+        );
+      repository.offersResult = Right<Failure, List<C2cParcel>>(<C2cParcel>[
+        _offer(7),
+      ]);
+      await openSheet(tester, _offer(7));
+
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text(_sheetTitle), findsOneWidget);
+
+      // The sweep moved it to the next Driver.
+      repository.offersResult = const Right<Failure, List<C2cParcel>>(
+        <C2cParcel>[],
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await finishSheetAnimation(tester);
+
+      expect(find.text(_sheetTitle), findsNothing);
+      expect(find.text('order_offer_unavailable'), findsOneWidget);
+      expect(ringtone.isRinging, isFalse);
+      expect(repository.actions, isEmpty);
+      expect(await result, isNull);
     });
 
     testWidgets('the sheet closes itself when the offer expires', (

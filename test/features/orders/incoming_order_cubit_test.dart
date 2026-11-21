@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dartz/dartz.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ssm_driver/core/error/api_error_codes.dart';
 import 'package:ssm_driver/core/error/failures.dart';
 import 'package:ssm_driver/features/orders/domain/entities/active_offer.dart';
 import 'package:ssm_driver/features/orders/presentation/cubit/incoming_order_cubit.dart';
@@ -284,6 +285,49 @@ void main() {
           ),
           const IncomingOrderUnavailable(),
         ]);
+      });
+    });
+
+    test('a 422 order-transition-invalid on accept ends as cancelled', () {
+      withCubit((FakeAsync async, IncomingOrderCubit cubit) {
+        cubit.start(sampleOffer);
+        repository.offerCommandResult = const Left<Failure, Unit>(
+          ServerFailure(
+            message: 'Invalid transition.',
+            statusCode: 422,
+            code: ApiErrorCode.orderTransitionInvalid,
+          ),
+        );
+        final int readsBefore = repository.activeOfferCalls;
+
+        cubit.accept();
+        async.flushMicrotasks();
+
+        expect(cubit.state, const IncomingOrderCancelled());
+        expect(ringtone.isRinging, isFalse);
+        // Definitive: the offer isn't re-read, and nothing ticks on.
+        expect(repository.activeOfferCalls, readsBefore);
+        async.elapse(const Duration(seconds: 30));
+        expect(cubit.state, const IncomingOrderCancelled());
+      });
+    });
+
+    test('a 422 order-transition-invalid on reject is not a cancel', () {
+      withCubit((FakeAsync async, IncomingOrderCubit cubit) {
+        cubit.start(sampleOffer);
+        repository.offerCommandResult = const Left<Failure, Unit>(
+          ServerFailure(
+            message: 'Invalid transition.',
+            statusCode: 422,
+            code: ApiErrorCode.orderTransitionInvalid,
+          ),
+        );
+        repository.offerResult = const Right<Failure, ActiveOffer?>(null);
+
+        cubit.reject();
+        async.flushMicrotasks();
+
+        expect(cubit.state, const IncomingOrderUnavailable());
       });
     });
 

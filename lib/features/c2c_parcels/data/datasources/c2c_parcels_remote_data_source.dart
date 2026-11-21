@@ -76,7 +76,7 @@ class C2cParcelsRemoteDataSource {
     final dynamic body = await _consumer.post(
       ApiEndpoints.c2cAction(parcelId, _pathOf(action)),
       body: <String, dynamic>{
-        if (action == C2cAction.complete && otp != null) 'otp': otp,
+        if (action.isHandover && otp != null) 'otp': otp,
       },
       headers: <String, dynamic>{idempotencyHeader: idempotencyKey},
     );
@@ -132,6 +132,7 @@ class C2cParcelsRemoteDataSource {
     C2cAction.pickup => 'pickup',
     C2cAction.outForDelivery => 'out-for-delivery',
     C2cAction.complete => 'complete',
+    C2cAction.returnComplete => 'return-complete',
   };
 
   static bool _hasId(Map<String, dynamic> json) =>

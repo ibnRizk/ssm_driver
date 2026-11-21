@@ -48,17 +48,59 @@ class ParcelsRemoteDataSource {
   Future<ParcelModel> getParcelDetails(int parcelId) async =>
       _parcelOf(await _consumer.get(ApiEndpoints.parcelDetails(parcelId)));
 
-  Future<ParcelModel> startDelivery(int parcelId) async => _parcelOf(
-    await _consumer.post(ApiEndpoints.startParcelDelivery(parcelId)),
+  /// Every Driver mutation carries a fresh `Idempotency-Key` (parcels API
+  /// update 2026-10-20), reused only to retry the same command.
+  static const String idempotencyHeader = 'Idempotency-Key';
+
+  /// From `ARRIVED_AT_WAREHOUSE`, or as a retry from `FAILED_DELIVERY`;
+  /// answers `OUT_FOR_DELIVERY`.
+  Future<ParcelModel> startDelivery(
+    int parcelId, {
+    required String idempotencyKey,
+  }) async => _parcelOf(
+    await _consumer.post(
+      ApiEndpoints.startParcelDelivery(parcelId),
+      headers: <String, dynamic>{idempotencyHeader: idempotencyKey},
+    ),
   );
+
+  /// The note sent when the Driver gives none; the admin reads it.
+  static const String defaultReturnNote = 'Returning after failed delivery';
+
+  /// `POST /delivery-man/parcels/{id}/return-to-warehouse` with
+  /// `{"notes": …}` and an `Idempotency-Key` (parcels API update 2026-10-20
+  /// §3). Allowed only from `FAILED_DELIVERY`; the parcel becomes
+  /// `RETURNED_TO_WAREHOUSE`. The answer's shape isn't documented, so the
+  /// parcel is taken from `{"data": {...}}` when sent, else re-read.
+  Future<ParcelModel> returnToWarehouse(
+    int parcelId, {
+    required String idempotencyKey,
+    String? notes,
+  }) async {
+    final String note = notes?.trim() ?? '';
+    final dynamic body = await _consumer.post(
+      ApiEndpoints.returnParcelToWarehouse(parcelId),
+      body: <String, dynamic>{
+        'notes': note.isEmpty ? defaultReturnNote : note,
+      },
+      headers: <String, dynamic>{idempotencyHeader: idempotencyKey},
+    );
+    final dynamic data = body is Map<String, dynamic> ? body['data'] : null;
+    if (data is Map<String, dynamic> && data['parcel_status'] is String) {
+      return ParcelModel.fromJson(data);
+    }
+    return getParcelDetails(parcelId);
+  }
 
   Future<ParcelModel> completeParcel(
     int parcelId, {
     required ParcelProof proof,
     required bool codCollected,
+    required String idempotencyKey,
   }) async => _parcelOf(
     await _consumer.post(
       ApiEndpoints.completeParcel(parcelId),
+      headers: <String, dynamic>{idempotencyHeader: idempotencyKey},
       body: <String, dynamic>{
         ...switch (proof) {
           ParcelOtpProof(:final String otp) => <String, dynamic>{

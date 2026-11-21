@@ -29,6 +29,7 @@ extension C2cActionLabel on C2cAction {
     C2cAction.pickup => Strings.c2cActionPickup,
     C2cAction.outForDelivery => Strings.c2cActionOutForDelivery,
     C2cAction.complete => Strings.c2cActionComplete,
+    C2cAction.returnComplete => Strings.c2cActionCompleteReturn,
   };
 }
 
@@ -36,8 +37,31 @@ extension C2cStopDisplay on C2cStop {
   /// The coarse area — all an offer shows.
   String get areaLabel => area.isEmpty ? Strings.c2cAreaUnknown : area;
 
-  /// The street address when released, else the area.
+  /// The street address when sent, else the area.
   String get placeLabel => address.isNotEmpty ? address : areaLabel;
+
+  /// "Building 12 • Floor 3 • Apt 5 • Next to the pharmacy"; empty when no
+  /// detail was sent.
+  String get detailsLabel => <String>[
+    if (building.isNotEmpty) Strings.c2cBuilding(building),
+    if (floor.isNotEmpty) Strings.c2cFloor(floor),
+    if (apartment.isNotEmpty) Strings.c2cApartment(apartment),
+    if (addressNote.isNotEmpty) addressNote,
+  ].join(' • ');
+
+  /// The offer's stop title: the address, else [area], else "unknown".
+  String offerTitle({required String area}) => address.isNotEmpty
+      ? address
+      : area.isNotEmpty
+      ? area
+      : Strings.c2cAreaUnknown;
+
+  /// The lines under [offerTitle]: the [area] when the address took the
+  /// title, then the details.
+  String offerSubtitle({required String area}) => <String>[
+    if (address.isNotEmpty && area.isNotEmpty && area != address) area,
+    if (hasAddressDetails) detailsLabel,
+  ].join('\n');
 }
 
 extension C2cParcelDisplay on C2cParcel {
@@ -59,6 +83,13 @@ extension C2cParcelDisplay on C2cParcel {
       if (dest.name.isNotEmpty) return dest.name;
     }
     return dropoff.areaLabel;
+  }
+
+  /// The drop-off's named area (`destination_area`), else the stop's own;
+  /// empty when neither was sent.
+  String get dropoffArea {
+    final String named = destinationArea?.label ?? '';
+    return named.isNotEmpty ? named : dropoff.area;
   }
 
   /// "Al Malaz → Ramses" safe for offers.

@@ -48,10 +48,18 @@ enum C2cAction {
   arrivePickup('arrive_pickup'),
   pickup('pickup'),
   outForDelivery('out_for_delivery'),
-  complete('complete');
+  complete('complete'),
+
+  /// Hands a returning parcel back to the sender —
+  /// `POST …/return-complete` (parcels API update 2026-10-20 §2).
+  returnComplete('return_complete');
 
   final String apiValue;
   const C2cAction(this.apiValue);
+
+  /// A hand-over that carries a six-digit code when the parcel requires one:
+  /// the recipient's for [complete], the sender's for [returnComplete].
+  bool get isHandover => this == complete || this == returnComplete;
 
   /// Accepts the `next_actions` spellings with `-` or `_`; `null` for an
   /// action this app can't perform.
@@ -64,22 +72,50 @@ enum C2cAction {
   }
 }
 
+/// What a C2C offer lets the Driver answer (`allowed_actions`). There is no
+/// "later": an unanswered offer expires and moves to the next Driver
+/// (audit 2026-11 §3.8).
+enum C2cOfferAction {
+  accept('accept'),
+  reject('reject');
+
+  final String apiValue;
+  const C2cOfferAction(this.apiValue);
+
+  static C2cOfferAction? fromApi(String? value) {
+    final String? v = value?.toLowerCase();
+    for (final C2cOfferAction action in values) {
+      if (action.apiValue == v) return action;
+    }
+    return null;
+  }
+}
+
 /// The sender's pickup point or the recipient's drop-off point.
 ///
-/// Before acceptance only [area] is filled — names, phones, addresses and
-/// coordinates stay empty (contract §7), whatever the server sent.
+/// Before acceptance names and phones stay empty, whatever the server sent;
+/// the address, exact pin and address details are shown on the offer since
+/// the 2026-11-16 decision (audit §3.4).
 class C2cStop extends Equatable {
   final String name;
   final String phone;
 
-  /// The street address; empty when not sent or before acceptance.
+  /// The full address; empty when not sent.
   final String address;
 
-  /// The coarse area ("Al Malaz, Riyadh"); may be empty after acceptance.
+  /// The coarse area ("Al Malaz, Riyadh"); may be empty.
   final String area;
 
   final double? latitude;
   final double? longitude;
+
+  /// Address details; each empty when not sent.
+  final String building;
+  final String floor;
+  final String apartment;
+
+  /// Free-text address details ("Next to the pharmacy").
+  final String addressNote;
 
   const C2cStop({
     required this.name,
@@ -88,12 +124,33 @@ class C2cStop extends Equatable {
     required this.area,
     required this.latitude,
     required this.longitude,
+    this.building = '',
+    this.floor = '',
+    this.apartment = '',
+    this.addressNote = '',
   });
 
   bool get hasCoordinates => latitude != null && longitude != null;
 
+  bool get hasAddressDetails =>
+      building.isNotEmpty ||
+      floor.isNotEmpty ||
+      apartment.isNotEmpty ||
+      addressNote.isNotEmpty;
+
   @override
-  List<Object?> get props => [name, phone, address, area, latitude, longitude];
+  List<Object?> get props => [
+    name,
+    phone,
+    address,
+    area,
+    latitude,
+    longitude,
+    building,
+    floor,
+    apartment,
+    addressNote,
+  ];
 }
 
 /// A named destination area returned in the offer payload (API §2).
@@ -166,11 +223,15 @@ class C2cParcel extends Equatable {
   /// What the server allows next. May be empty; see [primaryAction].
   final List<C2cAction> nextActions;
 
-  /// `complete` must carry the recipient's hand-over code (contract §5).
+  /// `complete` must carry the recipient's hand-over code (contract §5), and
+  /// `return-complete` the sender's.
   final bool requiresOtpToComplete;
 
   /// When an offer lapses; `null` if not sent.
   final DateTime? expiresAt;
+
+  /// The offer's `allowed_actions`; both when the server sent none.
+  final Set<C2cOfferAction> offerActions;
 
   const C2cParcel({
     required this.id,
@@ -194,9 +255,22 @@ class C2cParcel extends Equatable {
     required this.nextActions,
     required this.requiresOtpToComplete,
     required this.expiresAt,
+    this.offerActions = const <C2cOfferAction>{
+      C2cOfferAction.accept,
+      C2cOfferAction.reject,
+    },
   });
 
-  /// Still an offer: contact details and exact locations aren't released.
+  bool get canAcceptOffer => offerActions.contains(C2cOfferAction.accept);
+
+  bool get canRejectOffer => offerActions.contains(C2cOfferAction.reject);
+
+  /// Being taken back to the sender (an admin started the return, audit
+  /// 2026-11 §3.7). The hand-back is [C2cAction.returnComplete], with the
+  /// sender's code when [requiresOtpToComplete].
+  bool get isReturning => status == C2cStatus.returning;
+
+  /// Still an offer: contact details aren't released.
   /// Covers both `dispatching` (new offer payload) and `driver_assigned`.
   bool get isOffer =>
       status == null ||
@@ -211,7 +285,8 @@ class C2cParcel extends Equatable {
         C2cStatus.driverAccepted ||
         C2cStatus.driverAtPickup ||
         C2cStatus.pickedUp ||
-        C2cStatus.outForDelivery => true,
+        C2cStatus.outForDelivery ||
+        C2cStatus.returning => true,
         _ => false,
       };
 
@@ -219,6 +294,10 @@ class C2cParcel extends Equatable {
   /// recipient.
   bool get isHeadingToPickup =>
       status == C2cStatus.driverAccepted || status == C2cStatus.driverAtPickup;
+
+  /// The sender's address is where the Driver heads now: before pickup, and
+  /// again while returning the parcel.
+  bool get isHeadingToSender => isHeadingToPickup || isReturning;
 
   /// The one command the job screen offers. The server's [nextActions] win;
   /// without them the lifecycle decides.
@@ -233,6 +312,7 @@ class C2cParcel extends Equatable {
       C2cStatus.driverAtPickup => C2cAction.pickup,
       C2cStatus.pickedUp => C2cAction.outForDelivery,
       C2cStatus.outForDelivery => C2cAction.complete,
+      C2cStatus.returning => C2cAction.returnComplete,
       _ => null,
     };
   }
@@ -260,5 +340,6 @@ class C2cParcel extends Equatable {
     nextActions,
     requiresOtpToComplete,
     expiresAt,
+    offerActions,
   ];
 }

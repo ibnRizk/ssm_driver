@@ -26,11 +26,13 @@ class C2cParcelModel extends C2cParcel {
     required super.nextActions,
     required super.requiresOtpToComplete,
     required super.expiresAt,
+    super.offerActions,
   });
 
   /// With [coarse] — every offer, and anything still `driver_assigned` —
-  /// only the stops' areas are read; names, phones, addresses and exact
-  /// coordinates are dropped even if sent (contract §7).
+  /// the stops' names and phones and the parcel's instructions are dropped
+  /// even if sent. Addresses, pins and address details are kept: the
+  /// Driver sees them before accepting since 2026-11-16 (audit §3.4).
   ///
   /// The offer endpoint (API update 2026-10-20) returns a *flat* payload that
   /// carries `offer_id`, coarse coordinate objects (`pickup_area`,
@@ -82,28 +84,34 @@ class C2cParcelModel extends C2cParcel {
       ),
       nextActions: <C2cAction>[
         for (final dynamic a in _list(json['next_actions']))
-          if (C2cAction.fromApi(_string(a)) case final C2cAction action)
-            action,
+          if (C2cAction.fromApi(_string(a)) case final C2cAction action) action,
       ],
       // The contract's completion carries the recipient's code (§5), so
       // only an explicit `false` skips it.
       requiresOtpToComplete: requiresOtp is! bool || requiresOtp,
       expiresAt: DateTime.tryParse(_string(json['expires_at']) ?? ''),
+      offerActions: _offerActions(json['allowed_actions']),
     );
   }
 
-  /// Parses the new flat offer payload introduced in the 2026-10-20 API
-  /// update. Only coarse data is populated; exact addresses/contacts are not
-  /// sent at this stage.
+  /// Parses the flat offer payload (API update 2026-10-20), plus the full
+  /// `pickup` / `dropoff` objects added on 2026-11-16 (audit §3.4). Names
+  /// and phones are never read here — they stay hidden until acceptance.
   ///
   /// ```json
   /// {
   ///   "offer_id": 72, "parcel_id": 501, "status": "dispatching",
+  ///   "pickup":  { "address": "12 Tahrir St", "latitude": 30.0501,
+  ///                "longitude": 31.2402,
+  ///                "details": { "building": "12", "floor": "3",
+  ///                             "apartment": "5" } },
+  ///   "dropoff": { ... },
   ///   "pickup_area":  { "latitude": 30.05, "longitude": 31.24 },
   ///   "dropoff_area": { "latitude": 30.04, "longitude": 31.23 },
   ///   "destination_area": { "id": 10, "name": "Ramses",
   ///                         "display_name": "رمسيس" },
-  ///   "total_fee": 25, "currency": "SAR"
+  ///   "total_fee": 25, "currency": "SAR",
+  ///   "allowed_actions": ["accept", "reject"]
   /// }
   /// ```
   factory C2cParcelModel._fromOfferJson(Map<String, dynamic> json) {
@@ -134,25 +142,19 @@ class C2cParcelModel extends C2cParcel {
       isFragile: false,
       pickupInstructions: '',
       deliveryInstructions: '',
-      // Only coarse coordinates are exposed; no name/phone/address.
-      pickup: C2cStop(
-        name: '',
-        phone: '',
-        address: '',
-        area: _string(pickupArea['display_name']) ??
+      pickup: _offerStop(
+        json['pickup'] ?? json['sender'],
+        coordinates: pickupArea,
+        area:
+            _string(pickupArea['display_name']) ??
             _string(pickupArea['name']) ??
             _string(json['pickup_area_name']) ??
             '',
-        latitude: readDouble(pickupArea['latitude']),
-        longitude: readDouble(pickupArea['longitude']),
       ),
-      dropoff: C2cStop(
-        name: '',
-        phone: '',
-        address: '',
+      dropoff: _offerStop(
+        json['dropoff'] ?? json['recipient'],
+        coordinates: dropoffArea,
         area: destinationArea?.label ?? '',
-        latitude: readDouble(dropoffArea['latitude']),
-        longitude: readDouble(dropoffArea['longitude']),
       ),
       destinationArea: destinationArea,
       totalFee: readDecimal(json['total_fee'], fallback: ''),
@@ -161,11 +163,36 @@ class C2cParcelModel extends C2cParcel {
       // Offer payloads never include an OTP requirement.
       requiresOtpToComplete: false,
       expiresAt: DateTime.tryParse(_string(json['expires_at']) ?? ''),
+      offerActions: _offerActions(json['allowed_actions']),
+    );
+  }
+
+  /// One stop of the flat offer: the stop object's address, pin and
+  /// details, falling back to the coarse [coordinates] and [area]. The
+  /// object's own area wins over [area] only when [area] is empty.
+  static C2cStop _offerStop(
+    dynamic raw, {
+    required Map<String, dynamic> coordinates,
+    required String area,
+  }) {
+    final C2cStop stop = _stop(raw, coarse: true, flatArea: area);
+    return C2cStop(
+      name: '',
+      phone: '',
+      address: stop.address,
+      area: area.isNotEmpty ? area : stop.area,
+      latitude: stop.latitude ?? readDouble(coordinates['latitude']),
+      longitude: stop.longitude ?? readDouble(coordinates['longitude']),
+      building: stop.building,
+      floor: stop.floor,
+      apartment: stop.apartment,
+      addressNote: stop.addressNote,
     );
   }
 
   /// [flatArea] is the area read from the item's own `pickup_*` /
-  /// `dropoff_*` fields, used when the stop object carries none.
+  /// `dropoff_*` fields, used when the stop object carries none. With
+  /// [coarse] the name and phone are dropped.
   static C2cStop _stop(
     dynamic raw, {
     required bool coarse,
@@ -173,35 +200,57 @@ class C2cParcelModel extends C2cParcel {
   }) {
     final Map<String, dynamic> json = _map(raw);
     final dynamic address = json['address'];
+    final Map<String, dynamic> addressMap = _map(address);
     final String ownArea = _areaOf(json);
     final String area = ownArea.isNotEmpty
         ? ownArea
         // e.g. `"address": {"district": …, "city": …}`.
-        : address is Map<String, dynamic> && _areaOf(address).isNotEmpty
-        ? _areaOf(address)
+        : _areaOf(addressMap).isNotEmpty
+        ? _areaOf(addressMap)
         : flatArea;
-    if (coarse) {
-      return C2cStop(
-        name: '',
-        phone: '',
-        address: '',
-        area: area,
-        latitude: null,
-        longitude: null,
-      );
-    }
+    final _AddressDetails details = _AddressDetails.of(json, addressMap);
+
     return C2cStop(
-      name: _string(json['name']) ?? '',
-      phone: _string(json['phone']) ?? '',
-      address: switch (address) {
-        final Map<String, dynamic> m => _string(m['address']) ?? '',
-        _ => _string(address) ?? '',
-      },
+      name: coarse ? '' : _string(json['name']) ?? '',
+      phone: coarse ? '' : _string(json['phone']) ?? '',
+      address:
+          _string(address) ??
+          _firstText(addressMap, _streetKeys) ??
+          _firstText(json, const <String>[
+            'full_address',
+            'formatted_address',
+          ]) ??
+          '',
       area: area,
-      latitude: readDouble(json['latitude']),
-      longitude: readDouble(json['longitude']),
+      latitude: readDouble(json['latitude'] ?? addressMap['latitude']),
+      longitude: readDouble(json['longitude'] ?? addressMap['longitude']),
+      building: details.building,
+      floor: details.floor,
+      apartment: details.apartment,
+      addressNote: details.note,
     );
   }
+
+  /// `allowed_actions`, keeping the ones this app knows. Missing, empty or
+  /// all-unknown means the default — accept and reject.
+  static Set<C2cOfferAction> _offerActions(dynamic raw) {
+    final Set<C2cOfferAction> actions = <C2cOfferAction>{
+      for (final dynamic a in _list(raw))
+        if (C2cOfferAction.fromApi(_string(a)) case final C2cOfferAction action)
+          action,
+    };
+    return actions.isEmpty
+        ? const <C2cOfferAction>{C2cOfferAction.accept, C2cOfferAction.reject}
+        : actions;
+  }
+
+  /// Where an address object keeps its street line.
+  static const List<String> _streetKeys = <String>[
+    'address',
+    'full_address',
+    'formatted_address',
+    'street',
+  ];
 
   /// Fields that already name the whole coarse area ("Al Malaz, Riyadh").
   static const List<String> _areaKeys = <String>[
@@ -225,8 +274,7 @@ class C2cParcelModel extends C2cParcel {
   ];
 
   /// The coarse area from whichever of these fields [json] carries: a
-  /// whole-area field, else "district, city". Only ever reads coarse
-  /// fields — never a street address, name, phone or coordinate (§7).
+  /// whole-area field, else "district, city".
   static String _areaOf(Map<String, dynamic> json) {
     final String? area = _firstName(json, _areaKeys);
     if (area != null) return area;
@@ -259,6 +307,76 @@ class C2cParcelModel extends C2cParcel {
         if (e.key.startsWith('${prefix}_'))
           e.key.substring(prefix.length + 1): e.value,
   };
+}
+
+/// Building / floor / apartment and a free-text note, read from a stop's
+/// `details` (object or text), its `address` object, or the stop itself.
+class _AddressDetails {
+  final String building;
+  final String floor;
+  final String apartment;
+  final String note;
+
+  const _AddressDetails(this.building, this.floor, this.apartment, this.note);
+
+  static const List<String> _buildingKeys = <String>[
+    'building',
+    'building_number',
+    'building_no',
+    'house',
+    'house_number',
+  ];
+  static const List<String> _floorKeys = <String>['floor', 'floor_number'];
+  static const List<String> _apartmentKeys = <String>[
+    'apartment',
+    'apartment_number',
+    'apartment_no',
+    'flat',
+    'unit',
+  ];
+  static const List<String> _noteKeys = <String>[
+    'note',
+    'notes',
+    'landmark',
+    'additional_info',
+  ];
+
+  factory _AddressDetails.of(
+    Map<String, dynamic> stop,
+    Map<String, dynamic> address,
+  ) {
+    final dynamic raw = stop['details'] ?? stop['address_details'];
+    final List<Map<String, dynamic>> sources = <Map<String, dynamic>>[
+      _map(raw),
+      address,
+      stop,
+    ];
+    String pick(List<String> keys) {
+      for (final Map<String, dynamic> source in sources) {
+        final String? value = _firstText(source, keys);
+        if (value != null) return value;
+      }
+      return '';
+    }
+
+    return _AddressDetails(
+      pick(_buildingKeys),
+      pick(_floorKeys),
+      pick(_apartmentKeys),
+      _string(raw)?.trim() ?? pick(_noteKeys),
+    );
+  }
+}
+
+/// The first of [keys] holding text or a number, trimmed.
+String? _firstText(Map<String, dynamic> json, List<String> keys) {
+  for (final String key in keys) {
+    final dynamic value = json[key];
+    if (value is num) return '$value';
+    final String? text = _string(value);
+    if (text != null) return text.trim();
+  }
+  return null;
 }
 
 String? _string(dynamic value) =>

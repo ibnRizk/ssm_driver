@@ -38,7 +38,7 @@ void main() {
   test('maps a lost connection to a network failure', () async {
     remote.error = const InternetConnectionException(message: 'offline');
 
-    final result = await repository.startDelivery(2);
+    final result = await repository.startDelivery(2, idempotencyKey: 'k');
 
     expect(
       result.swap().getOrElse(() => throw 'succeeded'),
@@ -53,6 +53,7 @@ void main() {
       2,
       proof: const ParcelOtpProof('123456'),
       codCollected: true,
+      idempotencyKey: 'k',
     );
 
     expect(result.swap().getOrElse(() => throw 'succeeded'), isA<ServerFailure>());

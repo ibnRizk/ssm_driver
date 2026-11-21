@@ -11,14 +11,16 @@ class RouteStopData {
   final String label;
   final String title;
 
-  /// Shown under [title] when not empty.
+  /// Shown under [title] when not empty, up to [subtitleMaxLines] lines.
   final String subtitle;
+  final int subtitleMaxLines;
 
   const RouteStopData({
     required this.icon,
     required this.label,
     required this.title,
     this.subtitle = '',
+    this.subtitleMaxLines = 1,
   });
 }
 
@@ -118,7 +120,7 @@ class _RouteStop extends StatelessWidget {
               if (stop.subtitle.isNotEmpty)
                 Text(
                   stop.subtitle,
-                  maxLines: 1,
+                  maxLines: stop.subtitleMaxLines,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.caption(color: c.textHint),
                 ),

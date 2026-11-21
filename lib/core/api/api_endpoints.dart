@@ -69,6 +69,10 @@ abstract class ApiEndpoints {
   static String completeParcel(int parcelId) =>
       '/delivery-man/parcels/$parcelId/complete';
 
+  /// After a failed delivery (audit 2026-11 §3.7).
+  static String returnParcelToWarehouse(int parcelId) =>
+      '/delivery-man/parcels/$parcelId/return-to-warehouse';
+
   // --- C2C parcels (Bearer + approved; POSTs need Idempotency-Key) ---
   /// Customer-to-customer parcels — a separate API from the warehouse
   /// parcels above (C2C contract §2).

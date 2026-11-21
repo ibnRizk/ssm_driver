@@ -30,12 +30,13 @@ class C2cActionCubit extends Cubit<C2cActionState> {
        super(const C2cActionIdle());
 
   /// Runs [action] on [parcel]. A completion of a parcel that
-  /// [C2cParcel.requiresOtpToComplete] needs the recipient's six-digit
-  /// [otp]; without it nothing is sent.
+  /// [C2cParcel.requiresOtpToComplete] needs the six-digit hand-over
+  /// [otp] — the recipient's, or the sender's for a return; without it
+  /// nothing is sent.
   Future<void> run(C2cParcel parcel, C2cAction action, {String? otp}) async {
     if (state is C2cActionInProgress) return;
     final bool needsOtp =
-        action == C2cAction.complete && parcel.requiresOtpToComplete;
+        action.isHandover && parcel.requiresOtpToComplete;
     if (needsOtp && !_otpPattern.hasMatch(otp ?? '')) {
       emit(
         C2cActionFailure(

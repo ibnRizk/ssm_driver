@@ -33,6 +33,18 @@ void main() {
       );
     });
 
+    test('a delivered COD order marked paid still shows as COD', () {
+      // Collecting the cash now marks the order paid (audit 2026-11 §1.6);
+      // the history keys on the payment method, so the cash amount stays.
+      final HistoryOrder order = HistoryOrderModel.fromJson(<String, dynamic>{
+        ...historyOrderJson(),
+        'payment_status': 'paid',
+      });
+
+      expect(order.isCashOnDelivery, isTrue);
+      expect(order.amount, '31.00');
+    });
+
     test('parses a C2C parcel item', () {
       final HistoryParcel parcel = HistoryParcelModel.fromJson(c2cItemJson());
 

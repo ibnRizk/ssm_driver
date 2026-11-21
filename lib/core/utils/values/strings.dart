@@ -1010,6 +1010,16 @@ abstract class Strings {
   static const String _orderOfferUnavailable = 'order_offer_unavailable';
   static String get orderOfferUnavailable => _orderOfferUnavailable.tr;
 
+  static const String _orderCancelledByCustomer =
+      'order_cancelled_by_customer';
+  static String get orderCancelledByCustomer => _orderCancelledByCustomer.tr;
+
+  static const String _orderClosedRemotely = 'order_closed_remotely';
+  static String get orderClosedRemotely => _orderClosedRemotely.tr;
+
+  static const String _orderOtpIncorrect = 'order_otp_incorrect';
+  static String get orderOtpIncorrect => _orderOtpIncorrect.tr;
+
   static const String _orderOfferExpired = 'order_offer_expired';
   static String get orderOfferExpired => _orderOfferExpired.tr;
 
@@ -1131,6 +1141,31 @@ abstract class Strings {
 
   static const String _parcelDeliveryStarted = 'parcel_delivery_started';
   static String get parcelDeliveryStarted => _parcelDeliveryStarted.tr;
+
+  static const String _parcelStatusFailedDelivery =
+      'parcel_status_failed_delivery';
+  static String get parcelStatusFailedDelivery =>
+      _parcelStatusFailedDelivery.tr;
+
+  static const String _parcelStatusReturned = 'parcel_status_returned';
+  static String get parcelStatusReturned => _parcelStatusReturned.tr;
+
+  static const String _parcelReturnNote = 'parcel_return_note';
+  static String get parcelReturnNote => _parcelReturnNote.tr;
+
+  static const String _parcelActionReturnToWarehouse =
+      'parcel_action_return_to_warehouse';
+  static String get parcelActionReturnToWarehouse =>
+      _parcelActionReturnToWarehouse.tr;
+
+  static const String _parcelActionRetryDelivery =
+      'parcel_action_retry_delivery';
+  static String get parcelActionRetryDelivery =>
+      _parcelActionRetryDelivery.tr;
+
+  static const String _parcelReturnedToWarehouse =
+      'parcel_returned_to_warehouse';
+  static String get parcelReturnedToWarehouse => _parcelReturnedToWarehouse.tr;
 
   static const String _parcelDeliveryCompleted = 'parcel_delivery_completed';
   static String get parcelDeliveryCompleted => _parcelDeliveryCompleted.tr;
@@ -1271,6 +1306,33 @@ abstract class Strings {
 
   static const String _c2cOfferRejected = 'c2c_offer_rejected';
   static String get c2cOfferRejected => _c2cOfferRejected.tr;
+
+  static const String _c2cBuilding = 'c2c_building';
+  static String c2cBuilding(String value) =>
+      _c2cBuilding.tr.replaceFirst('{value}', value);
+
+  static const String _c2cFloor = 'c2c_floor';
+  static String c2cFloor(String value) =>
+      _c2cFloor.tr.replaceFirst('{value}', value);
+
+  static const String _c2cApartment = 'c2c_apartment';
+  static String c2cApartment(String value) =>
+      _c2cApartment.tr.replaceFirst('{value}', value);
+
+  static const String _c2cReturnNote = 'c2c_return_note';
+  static String get c2cReturnNote => _c2cReturnNote.tr;
+
+  static const String _c2cActionCompleteReturn = 'c2c_action_complete_return';
+  static String get c2cActionCompleteReturn => _c2cActionCompleteReturn.tr;
+
+  static const String _c2cReturnOtpTitle = 'c2c_return_otp_title';
+  static String get c2cReturnOtpTitle => _c2cReturnOtpTitle.tr;
+
+  static const String _c2cReturnOtpHint = 'c2c_return_otp_hint';
+  static String get c2cReturnOtpHint => _c2cReturnOtpHint.tr;
+
+  static const String _c2cReturnCompleted = 'c2c_return_completed';
+  static String get c2cReturnCompleted => _c2cReturnCompleted.tr;
 
   // --- Work history ---
   static const String _workHistoryTitle = 'work_history_title';

@@ -273,9 +273,13 @@ class FakeOrdersRepository implements OrdersRepository {
   bool? lastCodCollected;
   final List<DeviceLocation> sentLocations = <DeviceLocation>[];
 
+  /// When set, current-work reads wait for it — a read still on its way.
+  Completer<void>? currentWorkGate;
+
   @override
   Future<Either<Failure, CurrentWork?>> getCurrentWork() async {
     currentWorkCalls++;
+    await currentWorkGate?.future;
     return result;
   }
 

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:dartz/dartz.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/error/api_error_codes.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/services/ringtone/ringtone_service.dart';
 import '../../../../core/utils/uuid.dart';
@@ -165,6 +166,15 @@ class IncomingOrderCubit extends Cubit<IncomingOrderState> {
             ? const IncomingOrderAccepted()
             : const IncomingOrderRejected(),
       );
+      return;
+    }
+
+    // The customer cancelled just before the accept landed: the offer is
+    // gone for good, so end it here instead of re-reading it.
+    if (action == OfferAction.accept &&
+        failure.code == ApiErrorCode.orderTransitionInvalid) {
+      _pendingKeys.remove(command);
+      _end(const IncomingOrderCancelled());
       return;
     }
 

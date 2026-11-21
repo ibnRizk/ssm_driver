@@ -27,19 +27,38 @@ class ParcelsRepositoryImpl implements ParcelsRepository {
       _guard<Parcel>(() => _remote.getParcelDetails(parcelId));
 
   @override
-  Future<Either<Failure, Parcel>> startDelivery(int parcelId) =>
-      _guard<Parcel>(() => _remote.startDelivery(parcelId));
+  Future<Either<Failure, Parcel>> startDelivery(
+    int parcelId, {
+    required String idempotencyKey,
+  }) => _guard<Parcel>(
+    () => _remote.startDelivery(parcelId, idempotencyKey: idempotencyKey),
+  );
+
+  @override
+  Future<Either<Failure, Parcel>> returnToWarehouse(
+    int parcelId, {
+    required String idempotencyKey,
+    String? notes,
+  }) => _guard<Parcel>(
+    () => _remote.returnToWarehouse(
+      parcelId,
+      idempotencyKey: idempotencyKey,
+      notes: notes,
+    ),
+  );
 
   @override
   Future<Either<Failure, Parcel>> completeParcel(
     int parcelId, {
     required ParcelProof proof,
     required bool codCollected,
+    required String idempotencyKey,
   }) => _guard<Parcel>(
     () => _remote.completeParcel(
       parcelId,
       proof: proof,
       codCollected: codCollected,
+      idempotencyKey: idempotencyKey,
     ),
   );
 

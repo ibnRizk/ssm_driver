@@ -14,6 +14,7 @@ import '../../../../core/widgets/app_snack_bar.dart'
 import '../../../../core/widgets/error_retry_view.dart';
 import '../../../../core/widgets/show_dialog.dart';
 import '../../../../core/widgets/simple_app_bar.dart';
+import '../../../../core/widgets/tinted_note.dart';
 import '../../../../core/widgets/vertical_timeline.dart';
 import '../../../../injection_container.dart';
 import '../../domain/entities/c2c_parcel.dart';
@@ -99,9 +100,11 @@ class C2cJobScreen extends StatelessWidget {
       case C2cActionSuccess(:final C2cAction action, :final C2cParcel? parcel):
         showAppSnackBar(
           context: context,
-          message: action == C2cAction.complete
-              ? Strings.parcelDeliveryCompleted
-              : Strings.c2cStepDone,
+          message: switch (action) {
+            C2cAction.complete => Strings.parcelDeliveryCompleted,
+            C2cAction.returnComplete => Strings.c2cReturnCompleted,
+            _ => Strings.c2cStepDone,
+          },
           type: ToastType.success,
         );
         if (parcel != null) {
@@ -169,19 +172,29 @@ class _Content extends StatelessWidget {
             padding: EdgeInsets.all(AppSpacing.screen.w),
             children: <Widget>[
               VerticalTimeline(steps: _steps(parcel.status)),
+              // An admin started the return: the parcel goes back to the
+              // sender, handed over with the sender's code.
+              if (parcel.isReturning) ...<Widget>[
+                SizedBox(height: AppSpacing.md.h),
+                TintedNote(
+                  text: Strings.c2cReturnNote,
+                  backgroundColor: c.warningLight,
+                  textColor: c.warning,
+                ),
+              ],
               SizedBox(height: AppSpacing.lg.h),
               C2cStopCard(
                 title: Strings.c2cPickupTitle,
                 stop: parcel.pickup,
                 instructions: parcel.pickupInstructions,
-                isCurrentLeg: parcel.isHeadingToPickup,
+                isCurrentLeg: parcel.isHeadingToSender,
               ),
               SizedBox(height: AppSpacing.md.h),
               C2cStopCard(
                 title: Strings.c2cDropoffTitle,
                 stop: parcel.dropoff,
                 instructions: parcel.deliveryInstructions,
-                isCurrentLeg: !parcel.isHeadingToPickup,
+                isCurrentLeg: !parcel.isHeadingToSender,
               ),
               if (summary.isNotEmpty ||
                   parcel.description.isNotEmpty) ...<Widget>[
@@ -210,9 +223,21 @@ class _Content extends StatelessWidget {
     );
   }
 
-  /// Accepted → delivered, marking where the parcel stands.
+  /// The return path, once an admin sends the parcel back to the sender.
+  static const List<C2cStatus> _returnPath = <C2cStatus>[
+    C2cStatus.driverAccepted,
+    C2cStatus.driverAtPickup,
+    C2cStatus.pickedUp,
+    C2cStatus.returning,
+    C2cStatus.returned,
+  ];
+
+  /// Accepted → delivered (or → returned), marking where the parcel stands.
   static List<TimelineStep> _steps(C2cStatus? status) {
-    final List<C2cStatus> path = C2cStatus.lifecycle.sublist(1);
+    final List<C2cStatus> path =
+        status == C2cStatus.returning || status == C2cStatus.returned
+        ? _returnPath
+        : C2cStatus.lifecycle.sublist(1);
     final int at = status == null ? -1 : path.indexOf(status);
     return <TimelineStep>[
       for (int i = 0; i < path.length; i++)
@@ -254,13 +279,18 @@ class _NextStepButton extends StatelessWidget {
 
   Future<void> _run(BuildContext context, C2cAction action) async {
     final C2cActionCubit cubit = context.read<C2cActionCubit>();
-    if (action != C2cAction.complete) {
+    if (!action.isHandover) {
       await cubit.run(parcel, action);
       return;
     }
     if (parcel.requiresOtpToComplete) {
-      final String? otp = await showC2cOtpSheet(context);
-      if (otp != null && !cubit.isClosed) await cubit.run(parcel, action, otp: otp);
+      final String? otp = await showC2cOtpSheet(
+        context,
+        forReturn: action == C2cAction.returnComplete,
+      );
+      if (otp != null && !cubit.isClosed) {
+        await cubit.run(parcel, action, otp: otp);
+      }
       return;
     }
     final bool? confirmed = await showAppDialog(

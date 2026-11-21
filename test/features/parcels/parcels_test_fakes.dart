@@ -146,15 +146,38 @@ class FakeParcelsRemoteDataSource implements ParcelsRemoteDataSource {
   @override
   Future<ParcelModel> getParcelDetails(int parcelId) => _answer(parcel);
 
+  /// The key of the last command, to check it reached the source.
+  String? lastKey;
+
   @override
-  Future<ParcelModel> startDelivery(int parcelId) => _answer(parcel);
+  Future<ParcelModel> startDelivery(
+    int parcelId, {
+    required String idempotencyKey,
+  }) {
+    lastKey = idempotencyKey;
+    return _answer(parcel);
+  }
+
+  @override
+  Future<ParcelModel> returnToWarehouse(
+    int parcelId, {
+    required String idempotencyKey,
+    String? notes,
+  }) {
+    lastKey = idempotencyKey;
+    return _answer(parcel);
+  }
 
   @override
   Future<ParcelModel> completeParcel(
     int parcelId, {
     required ParcelProof proof,
     required bool codCollected,
-  }) => _answer(parcel);
+    required String idempotencyKey,
+  }) {
+    lastKey = idempotencyKey;
+    return _answer(parcel);
+  }
 }
 
 /// Returns the configured results and records what each command was sent.
@@ -179,6 +202,10 @@ class FakeParcelsRepository implements ParcelsRepository {
   ParcelProof? lastProof;
   bool? lastCodCollected;
 
+  /// Every key sent by start-delivery / complete, in order.
+  final List<String> startKeys = <String>[];
+  final List<String> completeKeys = <String>[];
+
   @override
   Future<Either<Failure, ParcelsPage>> getParcels({
     ParcelListFilter filter = ParcelListFilter.active,
@@ -196,8 +223,28 @@ class FakeParcelsRepository implements ParcelsRepository {
       parcelResult;
 
   @override
-  Future<Either<Failure, Parcel>> startDelivery(int parcelId) async {
+  Future<Either<Failure, Parcel>> startDelivery(
+    int parcelId, {
+    required String idempotencyKey,
+  }) async {
     startCalls++;
+    startKeys.add(idempotencyKey);
+    return parcelResult;
+  }
+
+  int returnCalls = 0;
+  final List<String> returnKeys = <String>[];
+  String? lastReturnNotes;
+
+  @override
+  Future<Either<Failure, Parcel>> returnToWarehouse(
+    int parcelId, {
+    required String idempotencyKey,
+    String? notes,
+  }) async {
+    returnCalls++;
+    returnKeys.add(idempotencyKey);
+    lastReturnNotes = notes;
     return parcelResult;
   }
 
@@ -206,8 +253,10 @@ class FakeParcelsRepository implements ParcelsRepository {
     int parcelId, {
     required ParcelProof proof,
     required bool codCollected,
+    required String idempotencyKey,
   }) async {
     completeCalls++;
+    completeKeys.add(idempotencyKey);
     lastProof = proof;
     lastCodCollected = codCollected;
     return parcelResult;

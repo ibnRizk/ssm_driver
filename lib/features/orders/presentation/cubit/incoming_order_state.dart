@@ -80,6 +80,12 @@ class IncomingOrderUnavailable extends IncomingOrderState {
   const IncomingOrderUnavailable();
 }
 
+/// The accept was refused because the customer had just cancelled the
+/// order (`422 order-transition-invalid`). Nothing is left to answer.
+class IncomingOrderCancelled extends IncomingOrderState {
+  const IncomingOrderCancelled();
+}
+
 /// The countdown ran out before the Driver answered.
 class IncomingOrderExpired extends IncomingOrderState {
   const IncomingOrderExpired();

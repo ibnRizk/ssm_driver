@@ -7,6 +7,8 @@ extension ParcelStatusLabel on ParcelStatus {
     ParcelStatus.arrivedAtWarehouse => Strings.parcelStatusPending,
     ParcelStatus.outForDelivery => Strings.parcelStatusInDelivery,
     ParcelStatus.delivered => Strings.parcelStatusDelivered,
+    ParcelStatus.failedDelivery => Strings.parcelStatusFailedDelivery,
+    ParcelStatus.returnedToWarehouse => Strings.parcelStatusReturned,
   };
 }
 

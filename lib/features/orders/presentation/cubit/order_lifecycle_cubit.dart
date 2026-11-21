@@ -1,6 +1,8 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/api/status_code.dart';
+import '../../../../core/error/api_error_codes.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/services/location/device_location.dart';
 import '../../../../core/services/location/location_failure.dart';
@@ -71,6 +73,7 @@ class OrderLifecycleCubit extends Cubit<OrderLifecycleState> {
       LifecycleAction.complete,
       // A corrected OTP is a different command, so it gets a fresh key.
       fingerprint: '${work.orderId}:$otp',
+      otpProof: true,
       send: (String key) => _repository.completeWithOtp(
         orderId: work.orderId,
         otp: otp,
@@ -130,19 +133,27 @@ class OrderLifecycleCubit extends Cubit<OrderLifecycleState> {
     LifecycleAction action, {
     required String fingerprint,
     required Future<Either<Failure, WorkTransition>> Function(String key) send,
+    bool otpProof = false,
   }) async {
     if (state is LifecycleInProgress) return;
     emit(LifecycleInProgress(action));
-    await _send(action, fingerprint: fingerprint, send: send);
+    await _send(
+      action,
+      fingerprint: fingerprint,
+      send: send,
+      otpProof: otpProof,
+    );
   }
 
   /// Picks the idempotency key (reused only for a retry of the identical
-  /// command), sends, and emits the outcome.
+  /// command), sends, and emits the outcome. [otpProof] marks a completion
+  /// carrying the customer's code, whose 422 means the code was wrong.
   Future<void> _send(
     LifecycleAction action, {
     required String fingerprint,
     required Future<Either<Failure, WorkTransition>> Function(String key) send,
     DeviceLocation? location,
+    bool otpProof = false,
   }) async {
     final _PendingCommand? pending = _pending[action];
     final String key = pending != null && pending.fingerprint == fingerprint
@@ -163,6 +174,18 @@ class OrderLifecycleCubit extends Cubit<OrderLifecycleState> {
         // the retry is a safe replay. Anything else is definitive.
         final bool outcomeUnknown = f is NetworkFailure;
         if (!outcomeUnknown) _pending.remove(action);
+        // A wrong code changes nothing server-side: say so in the app's own
+        // words and let the Driver re-type it, without re-reading the order.
+        if (otpProof && _isWrongOtp(f)) {
+          emit(
+            LifecycleFailure(
+              action,
+              Strings.orderOtpIncorrect,
+              shouldRefreshWork: false,
+            ),
+          );
+          return;
+        }
         emit(
           LifecycleFailure(
             action,
@@ -177,6 +200,13 @@ class OrderLifecycleCubit extends Cubit<OrderLifecycleState> {
       },
     );
   }
+
+  /// `otp-incorrect`, or a bare 422 validation answer: the code is checked
+  /// for six digits before sending, so that can only be the code itself.
+  /// Any other coded 422 (e.g. `order-transition-invalid`) is not.
+  static bool _isWrongOtp(Failure f) =>
+      f.code == ApiErrorCode.otpIncorrect ||
+      (f.statusCode == StatusCode.unProcessableContent && f.code == null);
 
   /// `0` means current-work sent no version — skip the optimistic lock
   /// rather than send a value guaranteed to conflict.

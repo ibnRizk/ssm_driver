@@ -53,6 +53,11 @@ class C2cStopCard extends StatelessWidget {
             stop.placeLabel,
             style: AppTextStyles.body(color: c.textSecondary),
           ),
+          if (stop.hasAddressDetails)
+            Text(
+              stop.detailsLabel,
+              style: AppTextStyles.caption(color: c.textSecondary),
+            ),
           if (instructions.isNotEmpty) ...<Widget>[
             SizedBox(height: AppSpacing.xs.h),
             Text(
@@ -73,7 +78,8 @@ class C2cStopCard extends StatelessWidget {
                   ),
             onCallTap: stop.phone.isEmpty
                 ? null
-                : () => makePhoneCall(phoneNumber: stop.phone, context: context),
+                : () =>
+                      makePhoneCall(phoneNumber: stop.phone, context: context),
           ),
         ],
       ),

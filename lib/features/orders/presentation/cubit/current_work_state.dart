@@ -27,8 +27,19 @@ class CurrentWorkLoaded extends CurrentWorkState {
 }
 
 /// The Driver has no accepted active order.
+///
+/// [closedOrderId] is set when a refresh found the order on screen gone —
+/// not delivered by this Driver, but cancelled or closed server-side (e.g.
+/// an admin closing an overdue trip, audit 2026-11 §3.7).
 class CurrentWorkEmpty extends CurrentWorkState {
-  const CurrentWorkEmpty();
+  final int? closedOrderId;
+
+  const CurrentWorkEmpty({this.closedOrderId});
+
+  bool get closedRemotely => closedOrderId != null;
+
+  @override
+  List<Object?> get props => [closedOrderId];
 }
 
 class CurrentWorkError extends CurrentWorkState {
