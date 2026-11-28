@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:get_it/get_it.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../services/maps/maps_availability.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
@@ -13,7 +15,8 @@ import 'map_placeholder.dart';
 /// Driver's own position as the blue my-location dot. Turn-by-turn stays in
 /// the external Google Maps app ("Open in Google Maps").
 ///
-/// Falls back to [MapPlaceholder] when the order has no coordinates.
+/// Falls back to [MapPlaceholder] when the order has no (valid) coordinates
+/// or the app was built without a Google Maps key.
 class DestinationMap extends StatelessWidget {
   final double? latitude;
   final double? longitude;
@@ -41,11 +44,30 @@ class DestinationMap extends StatelessWidget {
         Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
       };
 
+  /// The native SDK crashes on NaN/infinite or out-of-range coordinates.
+  @visibleForTesting
+  static bool isValidCoordinate(double? lat, double? lng) =>
+      lat != null &&
+      lng != null &&
+      lat.isFinite &&
+      lng.isFinite &&
+      lat.abs() <= 90 &&
+      lng.abs() <= 180;
+
+  // Unregistered (e.g. in widget tests) counts as unavailable: a
+  // placeholder is always safe, an uninitialised map SDK crashes on iOS.
+  static bool get _mapsAvailable =>
+      GetIt.instance.isRegistered<MapsAvailability>() &&
+      GetIt.instance<MapsAvailability>().isAvailable;
+
   @override
   Widget build(BuildContext context) {
     final double? lat = latitude;
     final double? lng = longitude;
-    if (lat == null || lng == null) {
+    if (lat == null ||
+        lng == null ||
+        !isValidCoordinate(lat, lng) ||
+        !_mapsAvailable) {
       return MapPlaceholder(label: label, height: height);
     }
 

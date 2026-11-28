@@ -202,6 +202,7 @@
 			buildConfigurationList = 97C147051CF9000F007C117D /* Build configuration list for PBXNativeTarget "Runner" */;
 			buildPhases = (
 				DEDDB0ABAAB5FE5FD0513E45 /* [CP] Check Pods Manifest.lock */,
+				5D1A7C2E9B3F4A6D8E0C1B2A /* Check Maps API Key */,
 				9740EEB61CF901F6004384FC /* Run Script */,
 				97C146EA1CF9000F007C117D /* Sources */,
 				97C146EB1CF9000F007C117D /* Frameworks */,
@@ -288,6 +289,22 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		5D1A7C2E9B3F4A6D8E0C1B2A /* Check Maps API Key */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Check Maps API Key";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Without a key the Google Maps SDK is never initialised, so the map\n# screens fall back to a placeholder. Never ship that: fail every\n# non-Debug build (Release, Profile, Archive) whose key is missing.\n# The key itself is never printed.\nif [ \"${CONFIGURATION}\" != \"Debug\" ] && [ -z \"${MAPS_API_KEY}\" ]; then\n  echo \"error: MAPS_API_KEY is empty. Copy ios/Flutter/Secrets.xcconfig.example to ios/Flutter/Secrets.xcconfig and set the Google Maps key.\" >&2\n  exit 1\nfi\nif [ -z \"${MAPS_API_KEY}\" ]; then\n  echo \"warning: MAPS_API_KEY is empty - maps show a placeholder in this build.\"\nfi\n";
+			showEnvVarsInLog = 0;
+		};
 		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;

@@ -18,6 +18,7 @@ import 'core/general_cubit/driver_stats_cubit.dart';
 import 'core/services/driver_stats/driver_stats_remote_data_source.dart';
 import 'core/services/driver_stats/driver_stats_repository.dart';
 import 'core/services/location/location_service.dart';
+import 'core/services/maps/maps_availability.dart';
 import 'core/services/push/firebase_push_service.dart';
 import 'core/services/push/push_service.dart';
 import 'core/services/push/push_token_remote_data_source.dart';
@@ -53,6 +54,7 @@ abstract class ServiceLocator {
     _injectLogInterceptor();
     _injectDioConsumer();
     _injectLocationService();
+    await _injectMapsAvailability();
     _injectRingtoneService();
     _injectPushService();
     _injectDriverStats();
@@ -133,6 +135,12 @@ abstract class ServiceLocator {
   static void _injectLocationService() =>
       instance.registerLazySingleton<LocationService>(
         () => GeolocatorLocationService(),
+      );
+
+  /// Read once at startup: map widgets need the answer synchronously.
+  static Future<void> _injectMapsAvailability() async =>
+      instance.registerSingleton<MapsAvailability>(
+        await NativeMapsAvailability.load(),
       );
 
   /// One device speaker, so one instance app-wide.
