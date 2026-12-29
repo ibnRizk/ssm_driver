@@ -60,6 +60,9 @@ class HistoryOrder extends Equatable {
   /// Decimal string exactly as sent — display only (API docs §12).
   final String amount;
 
+  /// A pharmacy order; [amount] is then the delivery fee alone.
+  final bool isPharmacy;
+
   /// When the job last changed; `null` if absent or unreadable.
   final DateTime? date;
 
@@ -70,6 +73,7 @@ class HistoryOrder extends Equatable {
     required this.deliveryAddress,
     required this.isCashOnDelivery,
     required this.amount,
+    this.isPharmacy = false,
     required this.date,
   });
 
@@ -81,6 +85,7 @@ class HistoryOrder extends Equatable {
     deliveryAddress,
     isCashOnDelivery,
     amount,
+    isPharmacy,
     date,
   ];
 }

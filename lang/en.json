@@ -410,5 +410,17 @@
   "empty_state_offline_title": "You are currently offline",
   "empty_state_offline_subtitle": "Go online to receive orders",
   "empty_state_online_title": "You are online! Searching for nearby orders...",
-  "empty_state_go_online_button": "Go Online"
+  "empty_state_go_online_button": "Go Online",
+  "pharmacy_order_title": "Pharmacy order",
+  "pharmacy_request_label": "Items to buy",
+  "pharmacy_name_label": "Pharmacy",
+  "pharmacy_nearest": "Nearest pharmacy",
+  "pharmacy_prescription_label": "Prescription",
+  "pharmacy_cod_note": "This amount is the delivery fee only. Collect the medicine price from the customer as per the pharmacy invoice.",
+  "pharmacy_map_note": "The map shows the customer's location. Go to the pharmacy branch nearest to it.",
+  "pharmacy_find_button": "Find the pharmacy in Google Maps",
+  "pharmacy_search_word": "Pharmacy",
+  "pharmacy_verify_items": "Bought all the requested items",
+  "pharmacy_verify_invoice": "Have the pharmacy invoice to give the customer",
+  "pharmacy_delivery_fee": "Delivery fee: {amount}"
 }

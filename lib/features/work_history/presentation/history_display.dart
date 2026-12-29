@@ -37,9 +37,13 @@ extension HistoryOrderDisplay on HistoryOrder {
     deliveryAddress,
   ].where((String s) => s.isNotEmpty).join(' → ');
 
-  String get paymentLabel => isCashOnDelivery
-      ? Strings.orderAmount(amount)
-      : Strings.orderPaymentPrepaid;
+  /// A pharmacy order's amount is named as the delivery fee: the medicine
+  /// was collected on top of it.
+  String get paymentLabel {
+    if (!isCashOnDelivery) return Strings.orderPaymentPrepaid;
+    final String label = Strings.orderAmount(amount);
+    return isPharmacy ? Strings.pharmacyDeliveryFee(label) : label;
+  }
 
   String? get dateLabel => date?.toLocal().displayDate;
 }

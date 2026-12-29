@@ -13,6 +13,7 @@ class HistoryOrderModel extends HistoryOrder {
     required super.deliveryAddress,
     required super.isCashOnDelivery,
     required super.amount,
+    super.isPharmacy,
     required super.date,
   });
 
@@ -31,6 +32,7 @@ class HistoryOrderModel extends HistoryOrder {
           : _string(_map(rawAddress)['address']) ?? '',
       isCashOnDelivery: json['payment_method'] == 'cash_on_delivery',
       amount: readDecimal(json['cod_amount'] ?? json['order_amount']),
+      isPharmacy: json['pharmacy_request'] is Map<String, dynamic>,
       date: _dateOf(json),
     );
   }

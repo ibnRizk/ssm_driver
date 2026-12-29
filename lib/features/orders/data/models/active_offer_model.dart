@@ -1,5 +1,6 @@
 import '../../../../core/utils/json_readers.dart';
 import '../../domain/entities/active_offer.dart';
+import 'pharmacy_request_model.dart';
 
 class ActiveOfferModel extends ActiveOffer {
   const ActiveOfferModel({
@@ -12,6 +13,7 @@ class ActiveOfferModel extends ActiveOffer {
     required super.deliveryAddress,
     required super.isCashOnDelivery,
     required super.codAmount,
+    super.pharmacyRequest,
   });
 
   /// Parses the offer object itself (the caller unwraps any `offer`
@@ -40,6 +42,7 @@ class ActiveOfferModel extends ActiveOffer {
       },
       isCashOnDelivery: json['payment_method'] == 'cash_on_delivery',
       codAmount: readDecimal(json['cod_amount']),
+      pharmacyRequest: PharmacyRequestModel.tryParse(json['pharmacy_request']),
     );
   }
 }

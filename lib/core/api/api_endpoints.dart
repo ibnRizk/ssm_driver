@@ -45,6 +45,10 @@ abstract class ApiEndpoints {
   static String completeOrder(int orderId) =>
       '/delivery-man/orders/$orderId/complete';
 
+  /// A pharmacy order's prescription; answers with the image itself.
+  static String prescription(int orderId) =>
+      '/delivery-man/orders/$orderId/prescription';
+
   // --- Problem reports (Bearer + approved; POST needs Idempotency-Key) ---
   static const String problemReasons = '/delivery-man/problem-reasons';
   static String reportProblem(int orderId) =>

@@ -45,6 +45,24 @@ void main() {
       expect(order.amount, '31.00');
     });
 
+    test('an order with a pharmacy_request is marked as a pharmacy order', () {
+      final HistoryOrder order = HistoryOrderModel.fromJson(<String, dynamic>{
+        ...historyOrderJson(),
+        'pharmacy_request': <String, dynamic>{'id': 47},
+      });
+
+      expect(order.isPharmacy, isTrue);
+    });
+
+    test('a null pharmacy_request is an ordinary order', () {
+      final HistoryOrder order = HistoryOrderModel.fromJson(<String, dynamic>{
+        ...historyOrderJson(),
+        'pharmacy_request': null,
+      });
+
+      expect(order.isPharmacy, isFalse);
+    });
+
     test('parses a C2C parcel item', () {
       final HistoryParcel parcel = HistoryParcelModel.fromJson(c2cItemJson());
 

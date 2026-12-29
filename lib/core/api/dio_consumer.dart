@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -15,6 +16,10 @@ import 'log_redactor.dart';
 /// on Dio itself, which keeps them unit-testable with a fake consumer.
 abstract class DioConsumer {
   Future<dynamic> get(String path, {Map<String, dynamic>? queryParameters});
+
+  /// A binary body (e.g. a protected image), with the same auth and error
+  /// mapping as [get].
+  Future<Uint8List> getBytes(String path);
 
   /// [headers] are merged over the client defaults for this request only
   /// (e.g. `Idempotency-Key` on retry-safe delivery commands).
@@ -120,6 +125,20 @@ class DioConsumerImpl implements DioConsumer {
       );
 
   @override
+  Future<Uint8List> getBytes(String path) async {
+    final dynamic data = await _request(
+      'GET',
+      path,
+      () => client.get<dynamic>(
+        path,
+        options: Options(responseType: ResponseType.bytes),
+      ),
+    );
+    if (data is! List<int>) throw const ServerException();
+    return data is Uint8List ? data : Uint8List.fromList(data);
+  }
+
+  @override
   Future<dynamic> post(
     String path, {
     FormData? formData,
@@ -200,8 +219,12 @@ class DioConsumerImpl implements DioConsumer {
       Log.i('[$verb][$path] ${_redact(details)}');
       await _attachAccessToken();
       final Response<dynamic> response = await send();
-      Log.i('[$verb][$path] response: ${_redact('${response.data}')}');
-      return response.data;
+      final dynamic data = response.data;
+      Log.i(
+        '[$verb][$path] response: '
+        '${data is List<int> ? '${data.length} bytes' : _redact('$data')}',
+      );
+      return data;
     } on SocketException {
       throw InternetConnectionException(message: Strings.noInternetConnection);
     } on DioException catch (error) {

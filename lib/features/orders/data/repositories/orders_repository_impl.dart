@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dartz/dartz.dart';
 
 import '../../../../core/error/exceptions.dart';
@@ -24,6 +26,10 @@ class OrdersRepositoryImpl implements OrdersRepository {
   @override
   Future<Either<Failure, ActiveOffer?>> getActiveOffer() =>
       _guard<ActiveOffer?>(_remote.getActiveOffer);
+
+  @override
+  Future<Either<Failure, Uint8List>> getPrescription(int orderId) =>
+      _guard<Uint8List>(() => _remote.getPrescription(orderId));
 
   @override
   Future<Either<Failure, Unit>> acceptOffer(

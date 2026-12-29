@@ -12,6 +12,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/tinted_note.dart';
 import '../../../../injection_container.dart';
 import '../../domain/entities/current_work.dart';
+import '../../domain/entities/pharmacy_request.dart';
 import '../cubit/current_work_cubit.dart';
 import '../cubit/order_lifecycle_cubit.dart';
 import '../cubit/order_lifecycle_state.dart';
@@ -19,6 +20,8 @@ import '../lifecycle_feedback.dart';
 import '../widgets/current_work_view.dart';
 import '../widgets/flow_back_button.dart';
 import '../widgets/package_details_card.dart';
+import '../widgets/pharmacy_cod_note.dart';
+import '../widgets/pharmacy_request_card.dart';
 import '../widgets/pickup_store_card.dart';
 import '../widgets/verification_checklist.dart';
 import '../work_status_label.dart';
@@ -70,11 +73,20 @@ class _Content extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppColors c = context.colors;
 
-    final List<String> checklist = <String>[
-      Strings.orderVerifyBagCount,
-      Strings.orderVerifySealedCondition,
-      Strings.orderVerifyNumberMatches,
-    ];
+    final PharmacyRequest? pharmacy = work.pharmacyRequest;
+
+    // At a pharmacy the Driver buys the items: there is no sealed bag or
+    // order number to check, but the invoice is needed to collect the price.
+    final List<String> checklist = pharmacy == null
+        ? <String>[
+            Strings.orderVerifyBagCount,
+            Strings.orderVerifySealedCondition,
+            Strings.orderVerifyNumberMatches,
+          ]
+        : <String>[
+            Strings.pharmacyVerifyItems,
+            Strings.pharmacyVerifyInvoice,
+          ];
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(AppSpacing.screen.w),
@@ -89,12 +101,20 @@ class _Content extends StatelessWidget {
             orderId: work.orderLabel,
           ),
           SizedBox(height: AppSpacing.lg.h),
+          if (pharmacy != null) ...<Widget>[
+            PharmacyRequestCard(orderId: work.orderId, request: pharmacy),
+            SizedBox(height: AppSpacing.lg.h),
+          ],
           PackageDetailsCard(
             title: work.isCashOnDelivery
                 ? Strings.orderCodLabel
                 : Strings.orderPaymentLabel,
             subtitle: work.paymentLabel,
           ),
+          if (pharmacy != null) ...<Widget>[
+            SizedBox(height: AppSpacing.sm.h),
+            const PharmacyCodNote(),
+          ],
           SizedBox(height: AppSpacing.lg.h),
           Text(
             Strings.orderVerificationTitle,

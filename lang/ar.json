@@ -410,5 +410,17 @@
   "empty_state_offline_title": "أنت غير متصل حالياً",
   "empty_state_offline_subtitle": "قم بتفعيل الاتصال لاستقبال الطلبات",
   "empty_state_online_title": "أنت متصل! جاري البحث عن طلبات قريبة منك...",
-  "empty_state_go_online_button": "بدء العمل / Go Online"
+  "empty_state_go_online_button": "بدء العمل / Go Online",
+  "pharmacy_order_title": "طلب صيدلية",
+  "pharmacy_request_label": "المطلوب شراؤه",
+  "pharmacy_name_label": "الصيدلية",
+  "pharmacy_nearest": "أقرب صيدلية",
+  "pharmacy_prescription_label": "الروشتة",
+  "pharmacy_cod_note": "هذا المبلغ رسوم التوصيل فقط. حصّل ثمن الدواء من العميل حسب فاتورة الصيدلية.",
+  "pharmacy_map_note": "الموقع على الخريطة هو موقع العميل. توجّه إلى أقرب فرع للصيدلية.",
+  "pharmacy_find_button": "ابحث عن الصيدلية في Google Maps",
+  "pharmacy_search_word": "صيدلية",
+  "pharmacy_verify_items": "اشتريت كل الأصناف المطلوبة",
+  "pharmacy_verify_invoice": "معي فاتورة الصيدلية لتسليمها للعميل",
+  "pharmacy_delivery_fee": "رسوم التوصيل: {amount}"
 }

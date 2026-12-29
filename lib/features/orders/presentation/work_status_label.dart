@@ -1,6 +1,7 @@
 import '../../../core/utils/values/strings.dart';
 import '../domain/entities/active_offer.dart';
 import '../domain/entities/current_work.dart';
+import '../domain/entities/pharmacy_request.dart';
 
 /// Localized display text — shared by the Orders tab and the trip screen.
 extension WorkStatusLabel on WorkStatus {
@@ -19,6 +20,20 @@ extension CurrentWorkDisplay on CurrentWork {
   String get paymentLabel => isCashOnDelivery
       ? Strings.orderAmount(codAmount)
       : Strings.orderPaymentPrepaid;
+}
+
+extension PharmacyRequestDisplay on PharmacyRequest {
+  /// The pharmacy the customer named, or "Nearest pharmacy".
+  String get displayName =>
+      pharmacyName.isEmpty ? Strings.pharmacyNearest : pharmacyName;
+
+  /// What to look for on the map: "Pharmacy Al-Ezaby", or any pharmacy.
+  String get mapsQuery {
+    final String word = Strings.pharmacySearchWord;
+    return pharmacyName.contains(word)
+        ? pharmacyName
+        : '$word $pharmacyName'.trim();
+  }
 }
 
 extension ActiveOfferDisplay on ActiveOffer {

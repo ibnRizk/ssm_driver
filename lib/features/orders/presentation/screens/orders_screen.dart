@@ -13,6 +13,7 @@ import '../../domain/entities/current_work.dart';
 import '../cubit/current_work_cubit.dart';
 import '../cubit/current_work_state.dart';
 import '../../../../core/widgets/smart_empty_state_widget.dart';
+import '../widgets/pharmacy_cod_note.dart';
 import '../work_status_label.dart';
 
 /// The `orders` tab: the Driver's current accepted order
@@ -183,6 +184,10 @@ class _CurrentWorkCard extends StatelessWidget {
                     ),
                 ],
               ),
+              if (work.pharmacyRequest != null) ...<Widget>[
+                SizedBox(height: AppSpacing.sm.h),
+                const PharmacyCodNote(),
+              ],
             ],
           ),
         ),

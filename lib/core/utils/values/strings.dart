@@ -1412,4 +1412,42 @@ abstract class Strings {
 
   static const String _earningsSettlementManual = 'earnings_settlement_manual';
   static String get earningsSettlementManual => _earningsSettlementManual.tr;
+
+  // --- Pharmacy orders ---
+  static const String _pharmacyOrderTitle = 'pharmacy_order_title';
+  static String get pharmacyOrderTitle => _pharmacyOrderTitle.tr;
+
+  static const String _pharmacyRequestLabel = 'pharmacy_request_label';
+  static String get pharmacyRequestLabel => _pharmacyRequestLabel.tr;
+
+  static const String _pharmacyNameLabel = 'pharmacy_name_label';
+  static String get pharmacyNameLabel => _pharmacyNameLabel.tr;
+
+  static const String _pharmacyNearest = 'pharmacy_nearest';
+  static String get pharmacyNearest => _pharmacyNearest.tr;
+
+  static const String _pharmacyPrescriptionLabel = 'pharmacy_prescription_label';
+  static String get pharmacyPrescriptionLabel => _pharmacyPrescriptionLabel.tr;
+
+  static const String _pharmacyCodNote = 'pharmacy_cod_note';
+  static String get pharmacyCodNote => _pharmacyCodNote.tr;
+
+  static const String _pharmacyMapNote = 'pharmacy_map_note';
+  static String get pharmacyMapNote => _pharmacyMapNote.tr;
+
+  static const String _pharmacyFindButton = 'pharmacy_find_button';
+  static String get pharmacyFindButton => _pharmacyFindButton.tr;
+
+  static const String _pharmacySearchWord = 'pharmacy_search_word';
+  static String get pharmacySearchWord => _pharmacySearchWord.tr;
+
+  static const String _pharmacyVerifyItems = 'pharmacy_verify_items';
+  static String get pharmacyVerifyItems => _pharmacyVerifyItems.tr;
+
+  static const String _pharmacyVerifyInvoice = 'pharmacy_verify_invoice';
+  static String get pharmacyVerifyInvoice => _pharmacyVerifyInvoice.tr;
+
+  static const String _pharmacyDeliveryFee = 'pharmacy_delivery_fee';
+  static String pharmacyDeliveryFee(String amount) =>
+      _pharmacyDeliveryFee.tr.replaceFirst('{amount}', amount);
 }

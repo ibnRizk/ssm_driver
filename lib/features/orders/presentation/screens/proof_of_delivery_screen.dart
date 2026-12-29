@@ -19,6 +19,7 @@ import '../cubit/order_lifecycle_cubit.dart';
 import '../cubit/order_lifecycle_state.dart';
 import '../lifecycle_feedback.dart';
 import '../widgets/current_work_view.dart';
+import '../widgets/pharmacy_cod_note.dart';
 import '../widgets/proof_of_delivery_header.dart';
 import '../work_status_label.dart';
 
@@ -98,6 +99,9 @@ class _Content extends StatelessWidget {
                   statusSubtitle: work.isCashOnDelivery
                       ? Strings.orderCodToCollect(work.paymentLabel)
                       : Strings.orderPaymentPrepaid,
+                  beforeProof: work.pharmacyRequest == null
+                      ? null
+                      : const PharmacyCodNote(),
                   isLoading: inProgress,
                   onConfirmOtp: (String otp) => context
                       .read<OrderLifecycleCubit>()

@@ -257,7 +257,9 @@ class _OrderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return HistoryItemCard(
-      icon: Icons.receipt_long_outlined,
+      icon: order.isPharmacy
+          ? Icons.local_pharmacy_outlined
+          : Icons.receipt_long_outlined,
       title: order.title,
       route: order.route,
       status: order.status.label,

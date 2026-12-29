@@ -14,10 +14,13 @@ import '../../../../core/widgets/app_snack_bar.dart'
     show ToastType, showAppSnackBar;
 import '../../../../core/widgets/route_stops_card.dart';
 import '../../domain/entities/active_offer.dart';
+import '../../domain/entities/pharmacy_request.dart';
 import '../cubit/current_work_cubit.dart';
 import '../cubit/incoming_order_cubit.dart';
 import '../cubit/incoming_order_state.dart';
 import '../work_status_label.dart';
+import 'pharmacy_cod_note.dart';
+import 'pharmacy_request_card.dart';
 
 /// What the sheet's content depends on — everything but the countdown,
 /// which redraws on its own every second.
@@ -110,7 +113,7 @@ class IncomingOrderSheet extends StatelessWidget {
           ),
           child: SafeArea(
             top: false,
-            child: SingleChildScrollView(
+            child: Padding(
               padding: EdgeInsets.fromLTRB(
                 AppSpacing.screen.w,
                 AppSpacing.xs.h,
@@ -148,6 +151,7 @@ class _OfferContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppColors c = context.colors;
     final String? error = view.error;
+    final PharmacyRequest? pharmacy = view.offer.pharmacyRequest;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -168,23 +172,47 @@ class _OfferContent extends StatelessWidget {
         SizedBox(height: AppSpacing.sm.h),
         const _CountdownBar(),
         SizedBox(height: AppSpacing.lg.h),
-        RouteStopsCard(
-          pickup: RouteStopData(
-            icon: Icons.storefront_rounded,
-            label: Strings.orderPickupTitle,
-            title: view.offer.pickupName.isEmpty ? '-' : view.offer.pickupName,
-            subtitle: view.offer.pickupAddress,
-          ),
-          dropoff: RouteStopData(
-            icon: Icons.location_on_rounded,
-            label: Strings.orderDeliveryTitle,
-            title: view.offer.deliveryAddress.isEmpty
-                ? '-'
-                : view.offer.deliveryAddress,
+        // Only the details scroll: the answer buttons have to stay in reach
+        // while the countdown runs, however long the request is.
+        Flexible(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                if (pharmacy != null) ...<Widget>[
+                  PharmacyRequestCard(
+                    orderId: view.offer.orderId,
+                    request: pharmacy,
+                  ),
+                  SizedBox(height: AppSpacing.sm.h),
+                ],
+                RouteStopsCard(
+                  pickup: RouteStopData(
+                    icon: Icons.storefront_rounded,
+                    label: Strings.orderPickupTitle,
+                    title: view.offer.pickupName.isEmpty
+                        ? '-'
+                        : view.offer.pickupName,
+                    subtitle: view.offer.pickupAddress,
+                  ),
+                  dropoff: RouteStopData(
+                    icon: Icons.location_on_rounded,
+                    label: Strings.orderDeliveryTitle,
+                    title: view.offer.deliveryAddress.isEmpty
+                        ? '-'
+                        : view.offer.deliveryAddress,
+                  ),
+                ),
+                SizedBox(height: AppSpacing.sm.h),
+                _Metrics(offer: view.offer),
+                if (pharmacy != null) ...<Widget>[
+                  SizedBox(height: AppSpacing.sm.h),
+                  const PharmacyCodNote(),
+                ],
+              ],
+            ),
           ),
         ),
-        SizedBox(height: AppSpacing.sm.h),
-        _Metrics(offer: view.offer),
         if (error != null) ...<Widget>[
           SizedBox(height: AppSpacing.sm.h),
           _ErrorNote(message: error),

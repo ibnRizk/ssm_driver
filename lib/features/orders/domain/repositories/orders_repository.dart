@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dartz/dartz.dart';
 
 import '../../../../core/error/failures.dart';
@@ -13,6 +15,10 @@ abstract class OrdersRepository {
 
   /// `Right(null)` means there is no offer waiting for this Driver.
   Future<Either<Failure, ActiveOffer?>> getActiveOffer();
+
+  /// The prescription photo of a pharmacy order offered to, or held by, this
+  /// Driver.
+  Future<Either<Failure, Uint8List>> getPrescription(int orderId);
 
   /// Offer commands. [idempotencyKey] must stay the same across retries of
   /// one tap and change for the next action.

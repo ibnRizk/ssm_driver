@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/api/api_endpoints.dart';
 import '../../../../core/api/dio_consumer.dart';
 import '../../../../core/error/exceptions.dart';
@@ -49,6 +51,16 @@ class OrdersRemoteDataSource {
       return null;
     }
     return ActiveOfferModel.fromJson(offer);
+  }
+
+  /// The customer's prescription photo. 404 unless the order is offered to,
+  /// or held by, this Driver.
+  Future<Uint8List> getPrescription(int orderId) async {
+    final Uint8List image = await _consumer.getBytes(
+      ApiEndpoints.prescription(orderId),
+    );
+    if (image.isEmpty) throw const ServerException();
+    return image;
   }
 
   Future<void> acceptOffer(

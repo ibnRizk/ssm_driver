@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../base_classes/api_error.dart';
@@ -13,7 +15,7 @@ import 'status_code.dart';
 /// boundary's error contract is unit-testable on its own.
 AppException mapDioError(DioException error) {
   final int? status = error.response?.statusCode;
-  final dynamic data = error.response?.data;
+  final dynamic data = _decoded(error.response?.data);
 
   // 403 is not an auth failure in this API — it carries validation errors
   // (register/login) and the approval gate, so it must not end the session.
@@ -49,6 +51,17 @@ AppException mapDioError(DioException error) {
       code: code,
     ),
   };
+}
+
+/// A request for bytes gets its error body as bytes too; read the JSON
+/// envelope back out. `null` when it isn't JSON.
+dynamic _decoded(dynamic data) {
+  if (data is! List<int>) return data;
+  try {
+    return jsonDecode(utf8.decode(data));
+  } on FormatException {
+    return null;
+  }
 }
 
 /// The machine code of the first error (`errors[0].code`), or a top-level

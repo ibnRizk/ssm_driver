@@ -1,15 +1,21 @@
+import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:photo_view/photo_view.dart';
 import 'package:ssm_driver/config/routes/app_routes.dart';
 import 'package:ssm_driver/core/theme/app_colors.dart';
 import 'package:ssm_driver/core/theme/app_theme.dart';
+import 'package:ssm_driver/core/error/failures.dart';
+import 'package:ssm_driver/features/orders/data/models/active_offer_model.dart';
+import 'package:ssm_driver/features/orders/domain/entities/active_offer.dart';
 import 'package:ssm_driver/features/orders/presentation/cubit/current_work_cubit.dart';
 import 'package:ssm_driver/features/orders/presentation/cubit/incoming_order_cubit.dart';
 import 'package:ssm_driver/features/orders/presentation/cubit/offer_polling_cubit.dart';
+import 'package:ssm_driver/features/orders/presentation/cubit/prescription_cubit.dart';
 import 'package:ssm_driver/features/orders/presentation/widgets/incoming_order_presenter.dart';
 import 'package:ssm_driver/injection_container.dart';
 
@@ -46,10 +52,15 @@ void main() {
     ringtone = FakeRingtoneService();
     polling = OfferPollingCubit(repository, interval: const Duration(hours: 1));
     currentWork = CurrentWorkCubit(repository);
+    ServiceLocator.instance.registerFactory<PrescriptionCubit>(
+      () => PrescriptionCubit(repository),
+    );
   });
 
   tearDown(() {
-    ServiceLocator.instance.unregister<IncomingOrderCubit>();
+    ServiceLocator.instance
+      ..unregister<IncomingOrderCubit>()
+      ..unregister<PrescriptionCubit>();
     currentWork.close();
   });
 
@@ -204,6 +215,74 @@ void main() {
     await finishSheetAnimation(tester);
 
     expect(find.text(_sheetTitle), findsOneWidget);
+    await teardownApp(tester);
+  });
+
+  group('a pharmacy offer', () {
+    void offerPharmacyOrder({String? requestText}) {
+      repository.offerResult = Right<Failure, ActiveOffer?>(
+        ActiveOfferModel.fromJson(
+          activeOfferJson()
+            ..['pharmacy_request'] = <String, dynamic>{
+              ...pharmacyRequestJson(),
+              if (requestText != null) 'request_text': requestText,
+            },
+        ),
+      );
+    }
+
+    testWidgets('shows what to buy and that the COD is delivery only', (
+      WidgetTester tester,
+    ) async {
+      offerPharmacyOrder();
+      await pumpApp(tester);
+
+      await receiveOffer(tester);
+
+      expect(find.text('pharmacy_order_title'), findsOneWidget);
+      expect(find.text(samplePharmacyRequest.requestText), findsOneWidget);
+      expect(find.text(samplePharmacyRequest.pharmacyName), findsOneWidget);
+      expect(find.text('pharmacy_cod_note'), findsOneWidget);
+      await teardownApp(tester);
+    });
+
+    testWidgets('loads the prescription and opens it full screen', (
+      WidgetTester tester,
+    ) async {
+      offerPharmacyOrder();
+      await pumpApp(tester);
+      await receiveOffer(tester);
+
+      await tester.tap(find.byType(Image));
+      await finishSheetAnimation(tester);
+
+      expect(repository.prescriptionRequests, <int>[sampleOffer.orderId]);
+      expect(find.byType(PhotoView), findsOneWidget);
+      await teardownApp(tester);
+    });
+
+    testWidgets('keeps the accept button in reach under a long request', (
+      WidgetTester tester,
+    ) async {
+      offerPharmacyOrder(requestText: 'line\n' * 100);
+      await pumpApp(tester);
+
+      await receiveOffer(tester);
+
+      expect(find.text(_acceptLabel).hitTestable(), findsOneWidget);
+      await teardownApp(tester);
+    });
+  });
+
+  testWidgets('an ordinary offer shows no pharmacy details', (
+    WidgetTester tester,
+  ) async {
+    await pumpApp(tester);
+
+    await receiveOffer(tester);
+
+    expect(find.text('pharmacy_order_title'), findsNothing);
+    expect(find.text('pharmacy_cod_note'), findsNothing);
     await teardownApp(tester);
   });
 }

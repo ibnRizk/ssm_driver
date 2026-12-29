@@ -12,6 +12,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/destination_map.dart';
 import '../../../../core/widgets/tinted_note.dart';
 import '../../domain/entities/current_work.dart';
+import '../../domain/entities/pharmacy_request.dart';
 import '../cubit/current_work_cubit.dart';
 import '../widgets/current_work_view.dart';
 import '../widgets/flow_back_button.dart';
@@ -50,6 +51,7 @@ class _Content extends StatelessWidget {
     final AppColors c = context.colors;
     final double? lat = work.storeLatitude;
     final double? lng = work.storeLongitude;
+    final PharmacyRequest? pharmacy = work.pharmacyRequest;
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(AppSpacing.screen.w),
@@ -67,14 +69,26 @@ class _Content extends StatelessWidget {
           DestinationMap(
             latitude: lat,
             longitude: lng,
-            markerTitle: work.storeName,
+            // A pharmacy order's coordinates are the customer's own.
+            markerTitle: pharmacy == null
+                ? work.storeName
+                : work.customerName,
           ),
           SizedBox(height: AppSpacing.lg.h),
           AppButton(
-            btnText: Strings.orderOpenGoogleMapsButton,
+            btnText: pharmacy == null
+                ? Strings.orderOpenGoogleMapsButton
+                : Strings.pharmacyFindButton,
             icon: Icons.open_in_new_rounded,
             onPressed: lat == null || lng == null
                 ? null
+                : pharmacy != null
+                ? () => openMapsSearch(
+                    query: pharmacy.mapsQuery,
+                    latitude: lat,
+                    longitude: lng,
+                    context: context,
+                  )
                 : () => openMapsDirections(
                     latitude: lat,
                     longitude: lng,
@@ -83,7 +97,9 @@ class _Content extends StatelessWidget {
           ),
           SizedBox(height: AppSpacing.lg.h),
           TintedNote(
-            text: Strings.orderNavigateWarningNote,
+            text: pharmacy == null
+                ? Strings.orderNavigateWarningNote
+                : Strings.pharmacyMapNote,
             backgroundColor: c.secondaryLight,
             textColor: c.secondary,
             textAlign: TextAlign.center,

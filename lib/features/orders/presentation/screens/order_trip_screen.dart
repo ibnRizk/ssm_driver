@@ -12,10 +12,12 @@ import '../../../../core/utils/values/strings.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/tinted_note.dart';
 import '../../domain/entities/current_work.dart';
+import '../../domain/entities/pharmacy_request.dart';
 import '../cubit/current_work_cubit.dart';
 import '../cubit/current_work_state.dart';
 import '../widgets/current_work_view.dart';
 import '../widgets/flow_back_button.dart';
+import '../widgets/pharmacy_request_card.dart';
 import '../widgets/trip_cod_summary.dart';
 import '../widgets/trip_step_card.dart';
 import '../work_status_label.dart';
@@ -72,7 +74,10 @@ class _TripContent extends StatelessWidget {
     final AppColors c = context.colors;
     final double? storeLat = work.storeLatitude;
     final double? storeLng = work.storeLongitude;
-    final String? note = work.orderNote;
+    final PharmacyRequest? pharmacy = work.pharmacyRequest;
+    // A pharmacy order's note only repeats the request, for older app
+    // versions; the card shows it properly.
+    final String? note = pharmacy == null ? work.orderNote : null;
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(AppSpacing.screen.w),
@@ -81,6 +86,10 @@ class _TripContent extends StatelessWidget {
         children: <Widget>[
           _TripHeader(orderLabel: work.orderLabel),
           SizedBox(height: AppSpacing.lg.h),
+          if (pharmacy != null) ...<Widget>[
+            PharmacyRequestCard(orderId: work.orderId, request: pharmacy),
+            SizedBox(height: AppSpacing.lg.h),
+          ],
           _SectionHeader(
             title: Strings.orderPickupTitle,
             stepLabel: Strings.orderStepLabel(1),
@@ -94,6 +103,14 @@ class _TripContent extends StatelessWidget {
             actionLabel: Strings.orderMapButton,
             onActionTap: storeLat == null || storeLng == null
                 ? null
+                : pharmacy != null
+                // The coordinates are the customer's, not a branch's.
+                ? () => openMapsSearch(
+                    query: pharmacy.mapsQuery,
+                    latitude: storeLat,
+                    longitude: storeLng,
+                    context: context,
+                  )
                 : () => openMapsDirections(
                     latitude: storeLat,
                     longitude: storeLng,
@@ -135,7 +152,9 @@ class _TripContent extends StatelessWidget {
             SizedBox(height: AppSpacing.lg.h),
             TripCodSummary(
               label: Strings.orderCodLabel,
-              cashNote: Strings.orderCodCashNote,
+              cashNote: pharmacy == null
+                  ? Strings.orderCodCashNote
+                  : Strings.pharmacyCodNote,
               amount: work.paymentLabel,
             ),
           ],

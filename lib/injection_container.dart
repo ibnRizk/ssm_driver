@@ -119,6 +119,18 @@ abstract class ServiceLocator {
 
   /// Full request/response logging (when ENABLE_NETWORK_LOGS is on), with
   /// every line masked first: Authorization, passwords, OTPs and tokens.
+  /// An image body arrives as one line of millions of digits, so very long
+  /// lines are cut.
+  static void _logNetworkLine(Object line) {
+    const int maxLength = 20000;
+    final String text = '$line';
+    debugPrint(
+      LogRedactor.redact(
+        text.length > maxLength ? text.substring(0, maxLength) : text,
+      ),
+    );
+  }
+
   static void _injectLogInterceptor() =>
       instance.registerLazySingleton<LogInterceptor>(
         () => LogInterceptor(
@@ -128,7 +140,7 @@ abstract class ServiceLocator {
           responseBody: true,
           responseHeader: false,
           error: true,
-          logPrint: (Object line) => debugPrint(LogRedactor.redact('$line')),
+          logPrint: _logNetworkLine,
         ),
       );
 

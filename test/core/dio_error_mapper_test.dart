@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssm_driver/core/api/dio_error_mapper.dart';
@@ -108,5 +110,19 @@ void main() {
     );
 
     expect(e.toFailure(), isA<NetworkFailure>());
+  });
+
+  test('an error body received as bytes keeps its message', () {
+    final AppException e = mapDioError(
+      _answer(404, utf8.encode('{"message": "Not found."}')),
+    );
+
+    expect(e.message, 'Not found.');
+  });
+
+  test('a non-JSON error body received as bytes falls back', () {
+    final AppException e = mapDioError(_answer(502, utf8.encode('<html>')));
+
+    expect(e.message, 'something_went_wrong');
   });
 }

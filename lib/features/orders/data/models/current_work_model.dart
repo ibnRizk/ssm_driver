@@ -1,5 +1,6 @@
 import '../../../../core/utils/json_readers.dart';
 import '../../domain/entities/current_work.dart';
+import 'pharmacy_request_model.dart';
 
 class CurrentWorkModel extends CurrentWork {
   const CurrentWorkModel({
@@ -19,6 +20,7 @@ class CurrentWorkModel extends CurrentWork {
     required super.orderNote,
     required super.isCashOnDelivery,
     required super.codAmount,
+    super.pharmacyRequest,
   });
 
   /// Parses the work object itself (the caller unwraps any `work` envelope).
@@ -60,6 +62,7 @@ class CurrentWorkModel extends CurrentWork {
       orderNote: json['order_note'] as String?,
       isCashOnDelivery: json['payment_method'] == 'cash_on_delivery',
       codAmount: readDecimal(json['cod_amount']),
+      pharmacyRequest: PharmacyRequestModel.tryParse(json['pharmacy_request']),
     );
   }
 

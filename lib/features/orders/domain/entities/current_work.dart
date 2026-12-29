@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'pharmacy_request.dart';
+
 /// Order lifecycle: `current-work` returns work only in the first three;
 /// [delivered] is what a successful completion answers with.
 enum WorkStatus {
@@ -45,6 +47,10 @@ class CurrentWork extends Equatable {
   /// never parse to a float, recompute or send back (API docs §12).
   final String codAmount;
 
+  /// Set only on a pharmacy order. The store coordinates are then the
+  /// customer's own, and [codAmount] is the delivery fee alone.
+  final PharmacyRequest? pharmacyRequest;
+
   const CurrentWork({
     required this.assignmentId,
     required this.orderId,
@@ -62,6 +68,7 @@ class CurrentWork extends Equatable {
     required this.orderNote,
     required this.isCashOnDelivery,
     required this.codAmount,
+    this.pharmacyRequest,
   });
 
   /// The store still has to be visited — pickup hasn't been confirmed.
@@ -85,6 +92,7 @@ class CurrentWork extends Equatable {
     orderNote: orderNote,
     isCashOnDelivery: isCashOnDelivery,
     codAmount: codAmount,
+    pharmacyRequest: pharmacyRequest,
   );
 
   @override
@@ -105,5 +113,6 @@ class CurrentWork extends Equatable {
     orderNote,
     isCashOnDelivery,
     codAmount,
+    pharmacyRequest,
   ];
 }

@@ -23,6 +23,7 @@ import '../widgets/current_work_view.dart';
 import '../widgets/customer_details_card.dart';
 import '../widgets/delivery_status_card.dart';
 import '../widgets/flow_back_button.dart';
+import '../widgets/pharmacy_cod_note.dart';
 import '../work_status_label.dart';
 
 /// Step 3 of the delivery flow: the final leg to the customer. Starts the
@@ -127,6 +128,10 @@ class _Content extends StatelessWidget {
           if (work.isCashOnDelivery) ...<Widget>[
             SizedBox(height: AppSpacing.lg.h),
             CodCashBanner(amount: work.paymentLabel),
+          ],
+          if (work.pharmacyRequest != null) ...<Widget>[
+            SizedBox(height: AppSpacing.sm.h),
+            const PharmacyCodNote(),
           ],
           SizedBox(height: AppSpacing.md.h),
           Text(

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dartz/dartz.dart';
 import 'package:dio/dio.dart' show FormData;
@@ -8,6 +10,7 @@ import 'package:ssm_driver/core/services/location/device_location.dart';
 import 'package:ssm_driver/features/orders/data/datasources/orders_remote_data_source.dart';
 import 'package:ssm_driver/features/orders/data/models/active_offer_model.dart';
 import 'package:ssm_driver/features/orders/data/models/current_work_model.dart';
+import 'package:ssm_driver/features/orders/data/models/pharmacy_request_model.dart';
 import 'package:ssm_driver/features/orders/data/models/problem_report_model.dart';
 import 'package:ssm_driver/features/orders/data/models/work_transition_model.dart';
 import 'package:ssm_driver/features/orders/domain/entities/active_offer.dart';
@@ -106,6 +109,29 @@ const ActiveOfferModel sampleOffer = ActiveOfferModel(
   codAmount: '125.00',
 );
 
+/// The documented `pharmacy_request` object.
+Map<String, dynamic> pharmacyRequestJson() => <String, dynamic>{
+  'id': 47,
+  'request_text': 'بنادول اكسترا',
+  'pharmacy_name': 'العزبي',
+  'has_prescription': true,
+  'prescription_url':
+      'https://api.example.com/api/v1/delivery-man/orders/9001/prescription',
+};
+
+const PharmacyRequestModel samplePharmacyRequest = PharmacyRequestModel(
+  id: 47,
+  requestText: 'بنادول اكسترا',
+  pharmacyName: 'العزبي',
+  hasPrescription: true,
+);
+
+/// A 1x1 PNG.
+final Uint8List samplePng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+  '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
 const WorkTransitionModel pickedUpTransition = WorkTransitionModel(
   orderId: 100001,
   status: WorkStatus.pickedUp,
@@ -132,6 +158,13 @@ class FakeDioConsumer implements DioConsumer {
     lastPath = path;
     if (error != null) throw error!;
     return response;
+  }
+
+  @override
+  Future<Uint8List> getBytes(String path) async {
+    lastPath = path;
+    if (error != null) throw error!;
+    return response as Uint8List;
   }
 
   @override
@@ -170,6 +203,9 @@ class FakeOrdersRemoteDataSource implements OrdersRemoteDataSource {
 
   @override
   Future<ActiveOfferModel?> getActiveOffer() => _answer(offer);
+
+  @override
+  Future<Uint8List> getPrescription(int orderId) => _answer(samplePng);
 
   @override
   Future<void> acceptOffer(
@@ -287,6 +323,17 @@ class FakeOrdersRepository implements OrdersRepository {
   Future<Either<Failure, ActiveOffer?>> getActiveOffer() async {
     activeOfferCalls++;
     return offerResult;
+  }
+
+  Either<Failure, Uint8List> prescriptionResult = Right<Failure, Uint8List>(
+    samplePng,
+  );
+  final List<int> prescriptionRequests = <int>[];
+
+  @override
+  Future<Either<Failure, Uint8List>> getPrescription(int orderId) async {
+    prescriptionRequests.add(orderId);
+    return prescriptionResult;
   }
 
   @override
